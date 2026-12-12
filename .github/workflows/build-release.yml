@@ -4,6 +4,10 @@ on:
   push:
     branches: [ main ]
     tags: [ 'v*' ]
+    paths-ignore:
+      - 'README.md'
+      - 'ci/**'
+      - '.github/workflows/harden-finish.yml'
   workflow_dispatch:
 
 permissions:
@@ -92,7 +96,7 @@ jobs:
             gh release delete "$t" --yes --cleanup-tag || true
           done
 
-      - name: 更新 latest（未加固）
+      - name: 更新 latest（未加固，跟随 main）
         if: success() && steps.ver.outputs.tagged == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -114,5 +118,5 @@ jobs:
         run: |
           gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1 || gh release create "${GITHUB_REF_NAME}" \
             --title "W2API ${{ steps.ver.outputs.version }}" \
-            --notes "版本 ${{ steps.ver.outputs.version }}。当前资产为未加固包；用爱加密加固后跑 tools/resign-hardened.sh 重签并覆盖上传。"
+            --notes "版本 ${{ steps.ver.outputs.version }}。当前资产为未加固包，用爱加密加固后跑 tools/resign-hardened.sh ${{ steps.ver.outputs.version }} 重签并覆盖上传。"
           gh release upload "${GITHUB_REF_NAME}" "out/w2api-${{ steps.ver.outputs.version }}.apk" --clobber
