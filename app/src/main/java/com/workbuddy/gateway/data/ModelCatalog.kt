@@ -12,7 +12,7 @@ enum class ModelTier(val label: String) {
 
 object ModelCatalog {
 
-    val MODELS: List<String> = listOf(
+    private val WB_MODELS: List<String> = listOf(
         "free",
         "auto",
         "gpt-6-astra",
@@ -75,6 +75,8 @@ object ModelCatalog {
     /** 别名行不上报，避免列表里同一模型出现两行 */
     fun officialModels(): List<String> = MODELS.filter { (ALIASES[it] ?: it) == it }.distinct()
 
+    val MODELS: List<String> get() = WB_MODELS + QODER_MODELS
+
     fun normalize(name: String?): String {
         val value = (name ?: "").trim()
         if (value.isEmpty()) return "auto"
@@ -113,6 +115,7 @@ object ModelCatalog {
     )
 
     fun tierOf(model: String): ModelTier =
+        if (model == "qoder/lite" || model == "qoder/efficient") ModelTier.FREE else
         if (normalize(model) == "auto" || normalize(model) == "free") ModelTier.FREE
         else if (normalize(model) in FREE_SET) ModelTier.FREE
         else ModelTier.CREATIVE
@@ -125,6 +128,18 @@ object ModelCatalog {
 
     /** 主模型失败后依次尝试的备选模型 */
     private val FALLBACK_CHAIN = listOf("auto", "fast-model", "gpt-5.6-luna", "glm-5.3", "deepseek-v4-flash")
+
+    /** 某平台能接哪些模型。目前只有 WorkBuddy 提供对话 */
+    fun supports(platform: Platform, model: String): Boolean = when (platform) {
+        Platform.WB_CN, Platform.WB_INTL -> !model.startsWith("qoder/")
+        Platform.QODER_CN -> model.startsWith("qoder/")
+        else -> false
+    }
+
+    /** Qoder 国内版模型，名字带 qoder/ 前缀，分数按价格档走 */
+    val QODER_MODELS: List<String> = listOf(
+        "qoder/ultimate", "qoder/performance", "qoder/efficient", "qoder/lite",
+    )
 
     fun chain(requested: String?): List<String> {
         val primary = resolve(requested)

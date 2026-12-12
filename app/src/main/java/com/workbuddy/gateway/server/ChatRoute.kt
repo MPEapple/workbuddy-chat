@@ -11,7 +11,10 @@ import com.workbuddy.gateway.data.ModelCatalog
 import com.workbuddy.gateway.data.RateState
 import com.workbuddy.gateway.data.SnapshotStore
 import com.workbuddy.gateway.data.StatsStore
+import com.workbuddy.gateway.data.Platform
+import com.workbuddy.gateway.net.QoderChat
 import com.workbuddy.gateway.net.Upstream
+import com.workbuddy.gateway.net.UpstreamException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -794,7 +797,7 @@ object ChatRoute {
                         for (account in accounts) {
                             try {
                                 val ready = Gw.ensureToken(account)
-                                Upstream.chat(ready, bodyText) { chunk ->
+                                sendUpstream(ready, bodyText) { chunk ->
                                     if (chunk == "[DONE]") {
                                         finished = true
                                     } else {
@@ -844,7 +847,7 @@ object ChatRoute {
                 try {
                     val ready = Gw.ensureToken(account)
                     val acc = Accumulator()
-                    Upstream.chat(ready, bodyText) { chunk ->
+                    sendUpstream(ready, bodyText) { chunk ->
                         if (chunk != "[DONE]") acc.feed(parseChunk(chunk))
                     }
                     Gw.markUsed(ready, true)
@@ -878,6 +881,24 @@ object ChatRoute {
                 extra,
             )
         }
+    }
+
+    /** 按平台把请求送到对应上游：WorkBuddy 走 Upstream，Qoder 走它自己的 COSY 通道 */
+    private fun sendUpstream(account: Account, bodyText: String, onChunk: (String) -> Unit) {
+        if (account.plat == Platform.QODER_CN) {
+            val obj = runCatching { Json.parseToJsonElement(bodyText) as JsonObject }.getOrNull()
+                ?: throw UpstreamException(400, "请求体不是 JSON")
+            val msgs = (obj["messages"] as? JsonArray)?.mapNotNull { m ->
+                val o = m as? JsonObject ?: return@mapNotNull null
+                (o.str("role") ?: "user") to (o.str("content") ?: "")
+            } ?: emptyList()
+            val (sys, rest) = QoderChat.split(msgs)
+            val key = (obj.str("model") ?: "qoder/performance").removePrefix("qoder/")
+            val maxTokens = (obj["max_tokens"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 32000
+            QoderChat.chat(account, key, sys.ifEmpty { "You are a helpful assistant." }, rest, true, onChunk)
+            return
+        }
+        Upstream.chat(account, bodyText, onChunk)
     }
 
     /** 首段固定标注模型 */
