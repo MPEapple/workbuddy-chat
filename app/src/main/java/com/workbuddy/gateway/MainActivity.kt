@@ -81,7 +81,7 @@ private fun AppScaffold() {
             TopAppBar(
                 title = {
                     Text(
-                        text = if (tab == 0) "WorkBuddy 网关" else TABS[tab].title,
+                        text = if (tab == 0) "W2API" else TABS[tab].title,
                         style = MaterialTheme.typography.titleLarge,
                     )
                 },

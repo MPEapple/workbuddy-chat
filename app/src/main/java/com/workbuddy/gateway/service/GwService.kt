@@ -41,7 +41,7 @@ class GwService : Service() {
                 "网关运行状态",
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "保持 WorkBuddy 网关在前台运行"
+                description = "保持 W2API 前台运行"
                 setShowBadge(false)
             }
             manager.createNotificationChannel(channel)
@@ -65,7 +65,7 @@ class GwService : Service() {
 
         val notification: Notification = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_gateway)
-            .setContentTitle("WorkBuddy 网关运行中")
+            .setContentTitle("W2API 运行中")
             .setContentText("http://$address:$port")
             .setOngoing(true)
             .setContentIntent(open)

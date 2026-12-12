@@ -1,4 +1,4 @@
-# WorkBuddy 网关（Android）
+# W2API（Android 网关）
 
 把一台 Android 手机变成只对接 **workbuddy2api** 的 AI 网关：账号池里加号，局域网里的任何客户端用 OpenAI / Anthropic / Responses 三种协议都能直接用。
 
