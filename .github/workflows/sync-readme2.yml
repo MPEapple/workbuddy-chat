@@ -1,0 +1,22 @@
+name: sync-readme2
+
+on:
+  push:
+    paths:
+      - '.github/workflows/sync-readme2.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 提交 README
+        run: |
+          git config user.name w2api-bot
+          git config user.email bot@users.noreply.github.com
+          git add README.md
+          git commit -m "docs: 平台矩阵与豆包边界" || echo nothing
+          git push origin HEAD:main
