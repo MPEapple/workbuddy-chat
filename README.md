@@ -30,6 +30,28 @@
 | TRAE | 手填 JWT + 设备号 | 暂不转发 | `/trae/api/v2/ug/checkin_credits/*` | **每台设备每天仅 1 个号** |
 | OpenCode | 手填 token | 暂不转发 | 无签到机制 | 不适用 |
 
+
+### 已接入对话的平台
+
+| 平台 | 对话通道 | 模型命名 | 免费档 |
+| --- | --- | --- | --- |
+| WorkBuddy 国内 / 国际 | `/v2/chat/completions`，原样透传 | 直接用模型名 | `free`（落到 auto） |
+| Qoder 国内 | `gateway.qoder.com.cn` 的 COSY 信封 + `agent_chat_generation` | `qoder/ultimate` `qoder/performance` `qoder/efficient` `qoder/lite` | `qoder/lite`、`qoder/efficient` |
+| TRAE 国内 | `api.trae.cn` `/api/ide/v1/chat_completion`，`Cloud-IDE-JWT` + `x-device-id` | `trae/...` | `trae/auto` |
+| 火山方舟 | `/api/v3/chat/completions` | `ark/...` | `ark/doubao-seed-1-6-flash` |
+| 智谱 GLM | `/v1/chat/completions` | `zhipu/...` | `zhipu/glm-4.6-flash`、`zhipu/glm-4.5-air` |
+| Kimi | `/v1/chat/completions` | `kimi/...` | — |
+| MiniMax | `/v1/chat/completions` | `minimax/...` | — |
+| 阶跃星辰 | `/v1/chat/completions` | `stepfun/...` | `stepfun/step-2-mini` |
+| 阿里百炼 | `/compatible-mode/v1/chat/completions` | `bailian/...` | `bailian/qwen-flash` |
+| 腾讯混元 | `/v1/chat/completions` | `hunyuan/...` | `hunyuan/hunyuan-lite` |
+
+图片与文件：平台收就原样透传（`Platform.img` / `Platform.file` 两个能力位），不收的直接报错，不做静默丢弃。
+
+### 豆包为什么不在这里
+
+豆包 / 豆包工作没有开放给第三方的账号接口，网关不逆向它的 App 私有接口、也不做每日自动签到。豆包系列模型的官方入口是火山方舟，就是上表的 `ark/*`，官方免费额度照常可用。
+
 ### TRAE 的限制（重要）
 
 - 签到**只有国内版**有（`api.trae.cn`），国际版没有签到页。
