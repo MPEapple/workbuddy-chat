@@ -888,9 +888,18 @@ object ChatRoute {
         if (account.plat == Platform.QODER_CN) {
             val obj = runCatching { Json.parseToJsonElement(bodyText) as JsonObject }.getOrNull()
                 ?: throw UpstreamException(400, "请求体不是 JSON")
+            // 每条消息的 content 原样保留：文本、图片、文件块都不丢
             val msgs = (obj["messages"] as? JsonArray)?.mapNotNull { m ->
                 val o = m as? JsonObject ?: return@mapNotNull null
-                (o.str("role") ?: "user") to (o.str("content") ?: "")
+                val role = o.str("role") ?: "user"
+                val content = when (val c = o["content"]) {
+                    is JsonArray -> c
+                    is JsonPrimitive -> buildJsonArray {
+                        add(buildJsonObject { put("type", "text"); put("text", c.content) })
+                    }
+                    else -> JsonArray(emptyList())
+                }
+                role to content
             } ?: emptyList()
             val (sys, rest) = QoderChat.split(msgs)
             val key = (obj.str("model") ?: "qoder/performance").removePrefix("qoder/")

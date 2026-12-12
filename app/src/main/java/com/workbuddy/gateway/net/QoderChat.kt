@@ -185,7 +185,7 @@ XcW+ML9FoCI6AOvOzwIDAQAB
         key: String,
         display: String,
         system: String,
-        messages: List<Pair<String, String>>,
+        messages: List<Pair<String, kotlinx.serialization.json.JsonArray>>,
         maxTokens: Int = 32000,
     ): String {
         val request = UUID.randomUUID().toString()
@@ -196,18 +196,11 @@ XcW+ML9FoCI6AOvOzwIDAQAB
         }
         val begin = System.currentTimeMillis()
         val list = buildJsonArray {
-            for ((role, text) in messages) {
+            for ((role, content) in messages) {
                 add(
                     buildJsonObject {
                         put("role", role)
-                        putJsonArray("content") {
-                            add(
-                                buildJsonObject {
-                                    put("type", "text")
-                                    put("text", text)
-                                }
-                            )
-                        }
+                        put("content", content)
                     }
                 )
             }
@@ -264,7 +257,7 @@ XcW+ML9FoCI6AOvOzwIDAQAB
         account: Account,
         modelKey: String,
         system: String,
-        messages: List<Pair<String, String>>,
+        messages: List<Pair<String, kotlinx.serialization.json.JsonArray>>,
         stream: Boolean,
         onChunk: (String) -> Unit,
         onUsage: (String) -> Unit = {},
@@ -303,10 +296,16 @@ XcW+ML9FoCI6AOvOzwIDAQAB
         }
     }
 
-    /** 把一段 messages 拆成 Qoder 要的形状：system 单列，其余按 role/text。 */
-    fun split(messages: List<Pair<String, String>>): Pair<String, List<Pair<String, String>>> {
+    /** 把一段 messages 拆成 Qoder 要的形状：system 单列，其余保留原样（含图片、文件块）。 */
+    fun split(messages: List<Pair<String, kotlinx.serialization.json.JsonArray>>):
+        Pair<String, List<Pair<String, kotlinx.serialization.json.JsonArray>>> {
+        fun textOf(a: kotlinx.serialization.json.JsonArray): String =
+            a.mapNotNull { part ->
+                val o = part as? JsonObject ?: return@mapNotNull null
+                if (o.str("type") == "text") o.str("text") else null
+            }.joinToString("\n\n")
         val system = messages.filter { it.first == "system" || it.first == "developer" }
-            .joinToString("\n\n") { it.second }
+            .joinToString("\n\n") { textOf(it.second) }
         val rest = messages.filter { it.first != "system" && it.first != "developer" }
         return system to rest
     }
