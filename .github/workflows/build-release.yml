@@ -1,4 +1,4 @@
-name: build-release
+name: release
 
 on:
   push:
@@ -26,6 +26,13 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
+      - name: 读取版本号
+        id: ver
+        run: |
+          NAME=$(grep -oE 'versionName = "[^"]+"' app/build.gradle.kts | head -1 | cut -d'"' -f2)
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "version=$NAME"
+
       - name: 解码签名证书
         run: |
           mkdir -p keystore
@@ -33,7 +40,7 @@ jobs:
           keytool -list -keystore keystore/workbuddy-release.jks \
             -storepass "$(grep '^storePassword=' keystore.properties | cut -d= -f2-)" | head -5
 
-      - name: 构建 release APK
+      - name: 构建
         run: |
           set -o pipefail
           gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee /tmp/build.log
@@ -43,32 +50,42 @@ jobs:
         run: |
           mkdir -p ci
           tail -n 500 /tmp/build.log > ci/last-build.log || true
-          git config user.name workbuddy-bot
+          git config user.name w2api-bot
           git config user.email bot@users.noreply.github.com
           git add ci/last-build.log
           git commit -m "ci: 构建失败日志" || true
-          git push origin HEAD:main || true
+          git push origin HEAD:${{ github.ref_name }} || true
 
-      - name: 重命名产物
+      - name: 产物改名
         if: success()
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/release/app-release.apk \
-             "out/workbuddy-gateway-${GITHUB_RUN_NUMBER}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "out/w2api-${{ steps.ver.outputs.name }}.apk"
+          ls -l out
 
-      - name: 上传 artifact
+      - name: 清理旧的 build-* 发布
         if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: workbuddy-gateway-release
-          path: out/*.apk
-          if-no-files-found: error
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for t in $(gh release list --limit 100 --json tagName -q '.[].tagName' 2>/dev/null | grep -E '^build-' || true); do
+            echo "删除 $t"
+            gh release delete "$t" --yes --cleanup-tag || true
+          done
 
-      - name: 发布 Release
-        if: success()
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('build-{0}', github.run_number) }}
-          name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('build {0}', github.run_number) }}
-          files: out/*.apk
-          generate_release_notes: true
+      - name: 更新 latest
+        if: success() && !startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view latest >/dev/null 2>&1 || gh release create latest --title "最新版本" --notes "跟随 main 分支构建" --latest
+          gh release upload latest out/*.apk --clobber
+          gh release edit latest --title "最新版本 ${{ steps.ver.outputs.name }}" --notes "版本 ${{ steps.ver.outputs.name }}｜提交 ${{ github.sha }}" --latest
+
+      - name: 发布版本
+        if: success() && startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "${{ github.ref_name }}" >/dev/null 2>&1 || gh release create "${{ github.ref_name }}" --title "W2API ${{ github.ref_name }}" --notes "版本 ${{ steps.ver.outputs.name }}" --latest
+          gh release upload "${{ github.ref_name }}" out/*.apk --clobber
