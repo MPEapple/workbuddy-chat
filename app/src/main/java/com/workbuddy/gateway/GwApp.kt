@@ -9,7 +9,6 @@ class GwApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        Sec.install(this)
         MMKV.initialize(this)
         Gw.init(this)
         if (Gw.settings.current().autoStart) {
