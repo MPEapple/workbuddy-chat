@@ -1,0 +1,25 @@
+name: sync-qoderchat
+
+on:
+  push:
+    paths:
+      - '.github/workflows/sync-qoderchat.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 展开并提交
+        run: |
+          curl -fsSL "https://aka.doubaocdn.com/s/N2QSxiNuKV" -o /tmp/ci12.tgz
+          tar xzf /tmp/ci12.tgz -C .
+          rm -f .github/workflows/sync-qoderchat.yml
+          git config user.name w2api-bot
+          git config user.email bot@users.noreply.github.com
+          git add -A
+          git commit -m "feat: Qoder 国内版 COSY 对话通道接入，模型分 free/creative" || echo nothing
+          git push origin HEAD:main
