@@ -1,59 +1,61 @@
-# WorkBuddy Chat
+# WorkBuddy 网关（Android）
 
-一个只对接 workbuddy2api 的安卓客户端。Kotlin + Jetpack Compose，单 Activity，没有多余的东西。
+把一台 Android 手机变成只对接 **workbuddy2api** 的 AI 网关：账号池里加号，局域网里的任何客户端用 OpenAI / Anthropic / Responses 三种协议都能直接用。
 
-## 它做什么
+界面用 Jetpack Compose 手写，故意做成"设备控制台"的样子：等宽数字、细线分隔、没有渐变、没有圆角气泡、没有欢迎语。
 
-- 走 OpenAI 兼容协议直连网关：`GET /v1/models`、`POST /v1/chat/completions`（stream）
-- 流式输出，推理内容（`reasoning_content`）单独弱化显示
-- 多会话本地保存，抽屉里可以翻、可以删
-- 设置项：接口地址、API Key、模型、温度、system 提示词
+后端完全对齐 [workbuddy2api](https://github.com/3304711297/workbuddy2api)（commit `98debf8`，`converter.py` 7811 行）的对外契约，**不依赖 workbuddy-manager 面板**。
 
-界面刻意不用 Material 默认观感：纸墨配色（炭底 / 宣纸 / 朱红）、2dp 直角、1dp 分割线，消息不做气泡堆叠。
+## 功能
+
+- **账号池**：粘贴 `accounts.json` 片段或逐项填 `uid / enterpriseId / accessToken / refreshToken / domain`；单账号启停、刷新 token、看状态与到期时间、请求/失败计数。
+- **四种路由**：`round_robin`（默认）、`failover`、`expire_priority`、`direct`；请求头 `X-WorkBuddy-Strategy` 可临时覆盖。
+- **指定账号**：请求头 `X-WorkBuddy-Account` 传 uid 或昵称；命中歧义或账号冷却时按上游口径 Fail-Open。响应头 `X-WorkBuddy-Active-Account` 回报实际使用的账号。
+- **三套协议**：`/v1/chat/completions`、`/v1/messages`、`/v1/responses`，恒以 `stream=true` 打上游，SSE 逐块转成对应协议的事件。
+- **风控照抄上游**：账号级 30 分钟冷却（uid+model）、`6004` 按模型记 `resetAtMs`、`11140` 按 cn/global 分桶 30s 起 2 倍退避到 600s、全域暂停才落全池闸。
+- **管理接口**：`/health`、`/api/usage_summary`、`/api/rate_limit`、`/api/snapshots`、`/api/desensitize_check`、`/api/checkin/status`、`/api/checkin/claim`。
+- **模型目录**：37 个正式模型 + 别名映射（`hy4→hy4-preview`、`hy3→hy3-x`、`kimi-k3→kimi-k3-1`、`gpt-4o→gpt-5.6-luna`、`gpt-4o-mini→fast-model`、`hunyuan-4→hy4-preview`）。
+- **前台服务**：通知栏常驻，显示监听地址，可一键停止。
+
+## 接口
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/health` | 健康检查，返回账号就绪数 |
+| GET | `/v1/models` | 模型列表（只出正式名） |
+| POST | `/v1/chat/completions` | OpenAI Chat Completions |
+| POST | `/v1/messages` | Anthropic Messages |
+| POST | `/v1/responses` | OpenAI Responses |
+| GET | `/api/usage_summary` | 上游额度汇总 |
+| POST | `/api/desensitize_check` | 内容安全预检 |
+| GET | `/api/rate_limit` | 当前冷却 / 退避状态 |
+| GET | `/api/snapshots` | 账号池快照 |
+| GET | `/api/checkin/status` | 签到状态 |
+| POST | `/api/checkin/claim` | 领取签到 |
+
+鉴权：配置了本地密钥才校验，`Authorization: Bearer <key>` 或 `X-Api-Key: <key>`；留空则对局域网完全开放。
 
 ## 构建
 
-不用本地折腾环境，GitHub Actions 会自动出包：
+签名证书的 base64 就在 `keystore/workbuddy-release.jks.b64`，口令在 `keystore.properties`：
 
-- 推送到 `main` → 构建并发布 Release（tag `build-<运行号>`）
-- 推 `v*` tag → 用该 tag 发布
-- 也可以到 Actions 页面手动 `Run workflow`
-
-产物：`workbuddy-chat-<运行号>.apk`，在 Releases 里下载。
-
-本地构建（可选，需要 JDK 21 + Android SDK 35）：
-
-```bash
+```
+base64 -d keystore/workbuddy-release.jks.b64 > keystore/workbuddy-release.jks
 gradle assembleRelease
-# 产物 app/build/outputs/apk/release/app-release.apk
 ```
 
-## 配置
+CI（`.github/workflows/build-release.yml`）在每次 push 到 `main` 时用 JDK 21 + Gradle 8.11.1 编译，产物发布到 Releases，tag 为 `build-<run_number>`。
 
-首次启动进右上角设置：
+版本矩阵：AGP 8.7.3 / Gradle 8.11.1 / Kotlin 2.0.21 / JDK 21 / compileSdk 35 / minSdk 26 / Compose BOM 2024.12.01 / MMKV 2.4.3。
 
-1. `BASE URL` 填网关地址，例如 `http://192.168.1.10:8787`（填到 `/v1` 也认）
-2. `API KEY` 填启动网关时 `--api-key` 的值
-3. 点「拉取」拿模型列表，再选一个
+## 与 workbuddy2api 的已知差异
 
-模拟器访问宿主机用默认的 `http://10.0.2.2:8787`。
+不吹"完全一致"，这三处目前是妥协：
 
-## 网关这边
-
-本项目只负责客户端，服务端用 [workbuddy2api](https://github.com/3304711297/workbuddy2api)：
-
-```bash
-python converter.py --host 0.0.0.0 --port 8787 --api-key 换成你自己的
-```
-
-非回环地址必须带 api-key，否则网关拒绝启动。账号池为空时 `/v1/models` 会返回空列表，先去网页面板把账号登进去。
-
-## 签名
-
-Release 使用仓库内的 `keystore/workbuddy-release.jks`（base64 形式提交，CI 里解码），口令写在 `keystore.properties`。
-
-> 证书口令是公开的，只是为了出可安装的包，不适合上架应用商店。要上架请换成自己的私钥并删掉这两个文件。
+1. **流式响应头不会重写**。上游用 `DeferredHeaderStreamingResponse` 保证在首包前确定账号，所以 `X-WorkBuddy-Active-Account` 一定准确；Android 端是直接发头，若首个账号失败后中途换号，响应头里仍是第一个账号。
+2. **`/v1/messages` 与 `/v1/responses` 是够用级适配**：文本、工具调用、思考块已通，图片等其余内容块类型未做完整映射。
+3. **`inlineImages` 为空实现**，不会像上游那样把图片转成 data URL 塞进内容块。
 
 ## 许可
 
-GPL-3.0，见 [LICENSE](LICENSE)。
+GPL-3.0，见 [LICENSE](LICENSE)。签名证书与其口令一并公开在仓库里，只为让任何人能复现出可安装、可升级的包——它保护不了什么，也不打算保护什么。

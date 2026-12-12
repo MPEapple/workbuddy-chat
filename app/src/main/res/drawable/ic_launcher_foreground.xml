@@ -4,6 +4,7 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- 对话气泡 -->
     <path
         android:fillColor="#22D3EE"
         android:pathData="M30,34h48a8,8 0 0 1 8,8v20a8,8 0 0 1 -8,8H56l-12,10v-10h-14a8,8 0 0 1 -8,-8V42a8,8 0 0 1 8,-8z" />

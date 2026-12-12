@@ -10,5 +10,3 @@
 -keepclasseswithmembers class com.workbuddy.chat.data.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
-# MMKV 依赖 JNI
--keep class com.tencent.mmkv.** { *; }

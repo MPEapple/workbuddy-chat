@@ -1,0 +1,94 @@
+package com.workbuddy.gateway.data
+
+/**
+ * 模型目录与别名，口径对齐 workbuddy2api 的 DEFAULT_MODELS / MODEL_MAP。
+ * 列表只上报正式名，别名只用于请求侧兼容。
+ */
+object ModelCatalog {
+
+    val MODELS: List<String> = listOf(
+        "auto",
+        "gpt-6-astra",
+        "gpt-5.6-sol",
+        "gpt-5.6-terra",
+        "gpt-5.6-luna",
+        "gpt-5.5",
+        "gpt-5.4",
+        "gpt-5.3-codex",
+        "gemini-3.5-flash",
+        "hy4-preview",
+        "hy4-preview-x",
+        "hy3",
+        "hy3-x",
+        "glm-5.3",
+        "glm-5.3-flash",
+        "glm-5.2",
+        "glm-5.1",
+        "glm-5.0",
+        "glm-5v-turbo",
+        "glm-4.7",
+        "glm-4.6",
+        "glm-4.6v",
+        "minimax-m3",
+        "minimax-m2.5",
+        "kimi-k3-1",
+        "kimi-k3",
+        "kimi-k2.7",
+        "kimi-k2.6",
+        "kimi-k2.5",
+        "kimi-k2-thinking",
+        "deepseek-v4.1-flash",
+        "deepseek-v4-pro",
+        "deepseek-v4-flash",
+        "deepseek-v3-2-volc",
+        "hunyuan-2.0-thinking",
+        "hunyuan-chat",
+        "fast-model",
+        "default",
+    )
+
+    /** 别名 → 正式名 */
+    private val ALIASES: Map<String, String> = mapOf(
+        "hy4" to "hy4-preview",
+        "hy4-preview-agent" to "hy4-preview",
+        "hunyuan-4" to "hy4-preview",
+        "hy3" to "hy3-x",
+        "hy3-preview" to "hy3-x",
+        "hy3-preview-agent" to "hy3-x",
+        "kimi-k3" to "kimi-k3-1",
+        "gpt-4o" to "gpt-5.6-luna",
+        "gpt-4o-mini" to "fast-model",
+        "gpt-4.1" to "gpt-5.5",
+        "claude-sonnet-4" to "gpt-5.6-sol",
+        "claude-3-5-sonnet" to "gpt-5.6-sol",
+        "deepseek-v3" to "deepseek-v3-2-volc",
+        "deepseek-chat" to "deepseek-v4-flash",
+    )
+
+    /** 别名行不上报，避免列表里同一模型出现两行 */
+    fun officialModels(): List<String> = MODELS.filter { (ALIASES[it] ?: it) == it }.distinct()
+
+    fun normalize(name: String?): String {
+        val value = (name ?: "").trim()
+        if (value.isEmpty()) return "auto"
+        return ALIASES[value] ?: value
+    }
+
+    /** 上下文长度，模型列表里带出去；不知道的不编数字 */
+    fun contextLength(name: String): Int? = when {
+        name.startsWith("gpt-6") -> 400_000
+        name.startsWith("gpt-5") -> 200_000
+        name.startsWith("gemini") -> 1_000_000
+        name.startsWith("glm") -> 128_000
+        name.startsWith("kimi") -> 256_000
+        name.startsWith("deepseek") -> 128_000
+        name.startsWith("hunyuan") -> 128_000
+        name.startsWith("minimax") -> 200_000
+        name.startsWith("hy4") -> 256_000
+        name.startsWith("hy3") -> 128_000
+        else -> null
+    }
+
+    /** OpenAI 的最大输出上限：2^53-1 */
+    const val MAX_OUTPUT_LIMIT: Long = (1L shl 53) - 1
+}

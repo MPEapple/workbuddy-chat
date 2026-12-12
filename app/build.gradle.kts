@@ -15,12 +15,12 @@ val keystoreProps = Properties().apply {
 val hasSigning = keystoreProps.getProperty("storeFile") != null
 
 android {
-    namespace = "com.workbuddy.chat"
+    namespace = "com.workbuddy.gateway"
     compileSdk = 35
     buildToolsVersion = "35.0.0"
 
     defaultConfig {
-        applicationId = "com.workbuddy.chat"
+        applicationId = "com.workbuddy.gateway"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
