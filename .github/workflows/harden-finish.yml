@@ -1,25 +1,50 @@
 name: harden-finish
 
-# 爱加密加固只能人工点（登录有图形验证码、每个包要人工审核），
-# 加固完把下载地址丢进这里，重签 + 覆盖 Release 全自动。
+# 两条用途：
+# 1) 往 release-tag.txt 写版本号并推送 → 自动打正式版标签（通道复用，不额外烧版本号）
+# 2) 加固完把直链丢进来 → 重签 + 覆盖 Release 资产
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 要覆盖的正式版 tag，例如 v26.12.1
+        description: 要覆盖的正式版 tag，例如 v26.12.2
         required: true
       version:
-        description: 版本号，例如 26.12.1
+        description: 版本号，例如 26.12.2
         required: true
       apk_url:
-        description: 加固后的 APK 直链（必须是 200 直链，不要 302 跳转）
+        description: 加固后的 APK 直链（必须 200，不要 302 跳转）
         required: true
+  push:
+    paths:
+      - 'release-tag.txt'
 
 permissions:
   contents: write
 
 jobs:
+  make-tag:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: 按 release-tag.txt 打正式版标签
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(tr -d '\r\n ' < release-tag.txt)
+          test -n "$TAG" || { echo "release-tag.txt 为空"; exit 1; }
+          if git rev-parse "refs/tags/$TAG" >/dev/null 2>&1; then echo "标签已存在：$TAG"; exit 0; fi
+          git config user.name w2api-bot
+          git config user.email bot@users.noreply.github.com
+          git tag -a "$TAG" -m "W2API ${TAG#v}"
+          git push origin "refs/tags/$TAG"
+          echo "已创建 $TAG"
+
   resign:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

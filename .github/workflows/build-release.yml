@@ -8,6 +8,7 @@ on:
       - 'README.md'
       - 'ci/**'
       - '.github/workflows/harden-finish.yml'
+      - 'release-tag.txt'
   workflow_dispatch:
 
 permissions:
