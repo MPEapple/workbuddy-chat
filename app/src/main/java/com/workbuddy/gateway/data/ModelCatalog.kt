@@ -75,7 +75,7 @@ object ModelCatalog {
     /** 别名行不上报，避免列表里同一模型出现两行 */
     fun officialModels(): List<String> = MODELS.filter { (ALIASES[it] ?: it) == it }.distinct()
 
-    val MODELS: List<String> get() = WB_MODELS + QODER_MODELS
+    val MODELS: List<String> get() = WB_MODELS + QODER_MODELS + PLATFORM_MODELS.values.flatten()
 
     fun normalize(name: String?): String {
         val value = (name ?: "").trim()
@@ -115,6 +115,7 @@ object ModelCatalog {
     )
 
     fun tierOf(model: String): ModelTier =
+        if (model in FREE_PLATFORM_MODELS) ModelTier.FREE else
         if (model == "qoder/lite" || model == "qoder/efficient") ModelTier.FREE else
         if (normalize(model) == "auto" || normalize(model) == "free") ModelTier.FREE
         else if (normalize(model) in FREE_SET) ModelTier.FREE
@@ -131,10 +132,32 @@ object ModelCatalog {
 
     /** 某平台能接哪些模型。目前只有 WorkBuddy 提供对话 */
     fun supports(platform: Platform, model: String): Boolean = when (platform) {
-        Platform.WB_CN, Platform.WB_INTL -> !model.startsWith("qoder/")
+        Platform.WB_CN, Platform.WB_INTL -> !model.startsWith("qoder/") && !model.contains("/")
         Platform.QODER_CN -> model.startsWith("qoder/")
-        else -> false
+        else -> model.startsWith(platform.key + "/") && PLATFORM_MODELS[platform]?.contains(model) == true
     }
+
+    /** 平台支持对话即参与路由 */
+    fun hasChat(platform: Platform): Boolean =
+        platform.chat || PLATFORM_MODELS.containsKey(platform)
+
+    /** 各平台自己的模型，名字统一是 "<平台key>/<上游模型名>" */
+    val PLATFORM_MODELS: Map<Platform, List<String>> = mapOf(
+        Platform.ZHIPU to listOf("zhipu/glm-4.6", "zhipu/glm-4.6-flash", "zhipu/glm-4.5-air"),
+        Platform.KIMI to listOf("kimi/kimi-k2-turbo-preview", "kimi/kimi-k2-thinking"),
+        Platform.MINIMAX to listOf("minimax/MiniMax-M2", "minimax/MiniMax-Text-01"),
+        Platform.STEPFUN to listOf("stepfun/step-3", "stepfun/step-2-mini"),
+        Platform.ARK to listOf("ark/doubao-seed-1-6", "ark/doubao-seed-1-6-flash", "ark/deepseek-v3-2"),
+        Platform.HUNYUAN to listOf("hunyuan/hunyuan-turbos-latest", "hunyuan/hunyuan-lite"),
+        Platform.BAILIAN to listOf("bailian/qwen3-max", "bailian/qwen3-coder-plus", "bailian/qwen-flash"),
+    )
+
+    /** 这些条目不花积分，对外按 free 档展示 */
+    val FREE_PLATFORM_MODELS: Set<String> = setOf(
+        "zhipu/glm-4.6-flash", "zhipu/glm-4.5-air",
+        "ark/doubao-seed-1-6-flash", "stepfun/step-2-mini",
+        "hunyuan/hunyuan-lite", "bailian/qwen-flash",
+    )
 
     /** Qoder 国内版模型，名字带 qoder/ 前缀，分数按价格档走 */
     val QODER_MODELS: List<String> = listOf(

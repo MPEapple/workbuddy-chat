@@ -12,6 +12,7 @@ import com.workbuddy.gateway.data.RateState
 import com.workbuddy.gateway.data.SnapshotStore
 import com.workbuddy.gateway.data.StatsStore
 import com.workbuddy.gateway.data.Platform
+import com.workbuddy.gateway.net.OpenAiCompat
 import com.workbuddy.gateway.net.QoderChat
 import com.workbuddy.gateway.net.Upstream
 import com.workbuddy.gateway.net.UpstreamException
@@ -907,7 +908,18 @@ object ChatRoute {
             QoderChat.chat(account, key, sys.ifEmpty { "You are a helpful assistant." }, rest, true, onChunk)
             return
         }
-        Upstream.chat(account, bodyText, onChunk)
+        if (account.plat == Platform.WB_CN || account.plat == Platform.WB_INTL) {
+            Upstream.chat(account, bodyText, onChunk)
+            return
+        }
+        // 其余平台：模型名去掉 "<平台key>/" 前缀，请求体原样送过去
+        val plain = runCatching {
+            val obj = Json.parseToJsonElement(bodyText) as JsonObject
+            val model = obj.str("model") ?: ""
+            val cut = model.substringAfter("/", model)
+            JsonObject(obj.toMutableMap().apply { put("model", JsonPrimitive(cut)) }).toString()
+        }.getOrDefault(bodyText)
+        OpenAiCompat.chat(account, plain, onChunk)
     }
 
     /** 首段固定标注模型 */

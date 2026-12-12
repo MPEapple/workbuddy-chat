@@ -84,7 +84,7 @@ object Gw {
 
     /** 按路由策略给出候选账号顺序，口径对齐 workbuddy2api 的四种策略 */
     fun candidates(model: String = "auto", wantAccount: String? = null, wantStrategy: String? = null): List<Account> {
-        val healthy = accounts.snapshot().filter { it.enabled && !it.dead && it.plat.chat && ModelCatalog.supports(it.plat, model) }
+        val healthy = accounts.snapshot().filter { it.enabled && !it.dead && ModelCatalog.hasChat(it.plat) && ModelCatalog.supports(it.plat, model) }
         if (healthy.isEmpty()) return emptyList()
 
         // 11140 全池闸：只有所有域都暂停才彻底拒绝，单域暂停只跳过该域
