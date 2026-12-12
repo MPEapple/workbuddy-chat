@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,12 +26,22 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: 读取版本号
+      - name: 计算版本号
         id: ver
         run: |
-          NAME=$(grep -oE 'versionName = "[^"]+"' app/build.gradle.kts | head -1 | cut -d'"' -f2)
-          echo "name=$NAME" >> "$GITHUB_OUTPUT"
-          echo "version=$NAME"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+            echo "tagged=true" >> "$GITHUB_OUTPUT"
+          else
+            PREV=$(cat version.txt 2>/dev/null | tr -d '\n' || echo "")
+            YM=$(date -u +%y.%m)
+            if [ "${PREV%.*}" = "$YM" ]; then N=$(( ${PREV##*.} + 1 )); else N=1; fi
+            VERSION="$YM.$N"
+            echo "tagged=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "$VERSION" > version.txt
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "版本 $VERSION"
 
       - name: 解码签名证书
         run: |
@@ -43,7 +53,8 @@ jobs:
       - name: 构建
         run: |
           set -o pipefail
-          gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee /tmp/build.log
+          gradle assembleRelease --no-daemon --stacktrace \
+            -PappVersion=${{ steps.ver.outputs.version }} 2>&1 | tee /tmp/build.log
 
       - name: 失败回传日志
         if: failure()
@@ -52,16 +63,25 @@ jobs:
           tail -n 500 /tmp/build.log > ci/last-build.log || true
           git config user.name w2api-bot
           git config user.email bot@users.noreply.github.com
-          git add ci/last-build.log
+          git add -A
           git commit -m "ci: 构建失败日志" || true
-          git push origin HEAD:${{ github.ref_name }} || true
+          git push origin HEAD:main || true
 
       - name: 产物改名
         if: success()
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/release/app-release.apk "out/w2api-${{ steps.ver.outputs.name }}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "out/w2api-${{ steps.ver.outputs.version }}.apk"
           ls -l out
+
+      - name: 提交版本号
+        if: success() && steps.ver.outputs.tagged == 'false'
+        run: |
+          git config user.name w2api-bot
+          git config user.email bot@users.noreply.github.com
+          git add version.txt
+          git diff --cached --quiet || git commit -m "chore: 版本 ${{ steps.ver.outputs.version }}"
+          git push origin HEAD:main || true
 
       - name: 清理旧的 build-* 发布
         if: success()
@@ -69,23 +89,30 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           for t in $(gh release list --limit 100 --json tagName -q '.[].tagName' 2>/dev/null | grep -E '^build-' || true); do
-            echo "删除 $t"
             gh release delete "$t" --yes --cleanup-tag || true
           done
 
-      - name: 更新 latest
-        if: success() && !startsWith(github.ref, 'refs/tags/v')
+      - name: 更新 latest（未加固）
+        if: success() && steps.ver.outputs.tagged == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view latest >/dev/null 2>&1 || gh release create latest --title "最新版本" --notes "跟随 main 分支构建" --latest
-          gh release upload latest out/*.apk --clobber
-          gh release edit latest --title "最新版本 ${{ steps.ver.outputs.name }}" --notes "版本 ${{ steps.ver.outputs.name }}｜提交 ${{ github.sha }}" --latest
+          gh release view latest >/dev/null 2>&1 || gh release create latest --title "最新版本" --notes "跟随 main 分支构建，未加固" --latest
+          gh release upload latest "out/w2api-${{ steps.ver.outputs.version }}.apk" --clobber
+          for a in $(gh release view latest --json assets -q '.assets[].name'); do
+            [ "$a" = "w2api-${{ steps.ver.outputs.version }}.apk" ] || gh release delete-asset latest "$a" -y || true
+          done
+          gh release edit latest \
+            --title "W2API ${{ steps.ver.outputs.version }}" \
+            --notes "版本 ${{ steps.ver.outputs.version }}｜未加固，跟随 main｜提交 ${{ github.sha }}" \
+            --latest
 
-      - name: 发布版本
-        if: success() && startsWith(github.ref, 'refs/tags/v')
+      - name: 发布版本（待加固）
+        if: success() && steps.ver.outputs.tagged == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "${{ github.ref_name }}" >/dev/null 2>&1 || gh release create "${{ github.ref_name }}" --title "W2API ${{ github.ref_name }}" --notes "版本 ${{ steps.ver.outputs.name }}" --latest
-          gh release upload "${{ github.ref_name }}" out/*.apk --clobber
+          gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1 || gh release create "${GITHUB_REF_NAME}" \
+            --title "W2API ${{ steps.ver.outputs.version }}" \
+            --notes "版本 ${{ steps.ver.outputs.version }}。当前资产为未加固包；用爱加密加固后跑 tools/resign-hardened.sh 重签并覆盖上传。"
+          gh release upload "${GITHUB_REF_NAME}" "out/w2api-${{ steps.ver.outputs.version }}.apk" --clobber
