@@ -64,6 +64,7 @@ fun AccountsScreen() {
     val scope = rememberCoroutineScope()
     var showAdd by remember { mutableStateOf(false) }
     var showLogin by remember { mutableStateOf(false) }
+    var showQoder by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -83,6 +84,7 @@ fun AccountsScreen() {
                 Spacer(Modifier.width(4.dp))
                 Text("网页登录")
             }
+            TextButton(onClick = { showQoder = true }) { Text("Qoder") }
             TextButton(onClick = { showAdd = true }) {
                 Icon(Icons.Filled.Add, contentDescription = null)
                 Spacer(Modifier.width(4.dp))
@@ -135,6 +137,16 @@ fun AccountsScreen() {
             onAdd = {
                 Gw.accounts.upsert(it)
                 showLogin = false
+            },
+        )
+    }
+
+    if (showQoder) {
+        QoderLoginDialog(
+            onDismiss = { showQoder = false },
+            onAdd = {
+                Gw.accounts.upsert(it)
+                showQoder = false
             },
         )
     }
