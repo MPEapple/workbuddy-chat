@@ -24,6 +24,9 @@ data class Account(
     val lastUsedAt: Long = 0L,
     val requests: Long = 0L,
     val failures: Long = 0L,
+    val platform: String = "",
+    val lastCheckinAt: Long = 0L,
+    val checkinNote: String = "",
 ) {
     val intl: Boolean
         get() = domain.contains("workbuddy.ai") || domain.contains("codebuddy.ai")
@@ -31,6 +34,10 @@ data class Account(
     /** 上游 gateway 主机：国内 copilot.tencent.com，国际 workbuddy.ai */
     val backend: String
         get() = if (intl) "https://www.workbuddy.ai" else "https://copilot.tencent.com"
+
+    /** 平台：没写就按 domain 推断，兼容老数据 */
+    val plat: Platform
+        get() = Platform.of(platform) ?: Platform.guess(domain)
 
     val displayName: String
         get() = name.ifBlank { uid }

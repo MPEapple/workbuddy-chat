@@ -42,6 +42,9 @@ fun SettingsScreen() {
     var mode by remember { mutableStateOf(saved.routeMode) }
     var model by remember { mutableStateOf(saved.defaultModel) }
     var autoStart by remember { mutableStateOf(saved.autoStart) }
+    var autoCheckin by remember { mutableStateOf(saved.autoCheckin) }
+    var checkinHour by remember { mutableStateOf(saved.checkinHour.toString()) }
+    var checkinMinute by remember { mutableStateOf(saved.checkinMinute.toString()) }
     var tip by remember { mutableStateOf("") }
 
     Column(
@@ -82,6 +85,45 @@ fun SettingsScreen() {
                 }
                 Switch(checked = autoStart, onCheckedChange = { autoStart = it })
             }
+        }
+
+        SectionCard("账号签到") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("每日自动签到", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        text = "网关运行时到点自动为池内账号签到",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = autoCheckin, onCheckedChange = { autoCheckin = it })
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = checkinHour,
+                    onValueChange = { checkinHour = it.filter { ch -> ch.isDigit() }.take(2) },
+                    label = { Text("时") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedTextField(
+                    value = checkinMinute,
+                    onValueChange = { checkinMinute = it.filter { ch -> ch.isDigit() }.take(2) },
+                    label = { Text("分") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "每天到这个点之后，当天还没签到的账号会被逐个补签；WorkBuddy 走官方积分接口，其它平台接口未公开时跳过。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
 
         SectionCard("路由策略") {
@@ -143,6 +185,9 @@ fun SettingsScreen() {
                         routeMode = mode,
                         defaultModel = model.ifBlank { "auto" },
                         autoStart = autoStart,
+                        autoCheckin = autoCheckin,
+                        checkinHour = checkinHour.toIntOrNull()?.coerceIn(0, 23) ?: 9,
+                        checkinMinute = checkinMinute.toIntOrNull()?.coerceIn(0, 59) ?: 5,
                     )
                 )
                 tip = "已保存；端口变更需重启网关"

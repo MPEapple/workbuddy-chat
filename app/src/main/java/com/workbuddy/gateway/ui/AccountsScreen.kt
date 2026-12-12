@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -41,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.workbuddy.gateway.Gw
 import com.workbuddy.gateway.data.Account
+import com.workbuddy.gateway.data.Platform
+import com.workbuddy.gateway.service.Checkin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -119,6 +122,7 @@ fun AccountsScreen() {
                                 }
                             }
                         },
+                        onCheckin = { scope.launch { Checkin.runAll(listOf(account)) } },
                     )
                 }
             }
@@ -152,6 +156,7 @@ private fun AccountCard(
     onToggle: (Boolean) -> Unit,
     onDelete: () -> Unit,
     onRefresh: () -> Unit,
+    onCheckin: () -> Unit,
 ) {
     val stamp = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
     val statusColor = when {
@@ -223,11 +228,23 @@ private fun AccountCard(
                 )
             }
 
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = buildString {
+                    append(account.plat.label)
+                    append(" · ")
+                    append(if (account.lastCheckinAt <= 0L) "未签到" else "签到 " + stamp.format(Date(account.lastCheckinAt)))
+                    if (account.checkinNote.isNotBlank()) append("（" + account.checkinNote + "）")
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                TextButton(onClick = onCheckin) { Text("签到") }
                 IconButton(onClick = onRefresh) {
                     Icon(Icons.Filled.Refresh, contentDescription = "刷新 token")
                 }
@@ -245,6 +262,7 @@ private fun AddAccountDialog(onDismiss: () -> Unit, onAdd: (Account) -> Unit) {
     var name by remember { mutableStateOf("") }
     var uid by remember { mutableStateOf("") }
     var enterprise by remember { mutableStateOf("") }
+    var platform by remember { mutableStateOf(Platform.WB_CN) }
     var domain by remember { mutableStateOf("www.codebuddy.cn") }
     var access by remember { mutableStateOf("") }
     var refresh by remember { mutableStateOf("") }
@@ -273,6 +291,23 @@ private fun AddAccountDialog(onDismiss: () -> Unit, onAdd: (Account) -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Platform.entries.forEach { item ->
+                        FilterChip(
+                            selected = platform == item,
+                            onClick = {
+                                platform = item
+                                domain = item.host
+                            },
+                            label = { Text(item.label, style = MaterialTheme.typography.labelSmall) },
+                        )
+                    }
+                }
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -329,7 +364,7 @@ private fun AddAccountDialog(onDismiss: () -> Unit, onAdd: (Account) -> Unit) {
         confirmButton = {
             TextButton(onClick = {
                 val parsed = if (raw.isNotBlank()) parseAccount(raw) else null
-                val account = parsed ?: buildAccount(name, uid, enterprise, domain, access, refresh)
+                val account = parsed ?: buildAccount(name, uid, enterprise, domain, access, refresh, platform)
                 if (account == null) {
                     error = "至少要能解析出 uid 或 accessToken"
                 } else {
@@ -348,6 +383,7 @@ private fun buildAccount(
     domain: String,
     access: String,
     refresh: String,
+    platform: Platform,
 ): Account? {
     if (uid.isBlank() && access.isBlank()) return null
     return Account(
@@ -356,7 +392,8 @@ private fun buildAccount(
         enterpriseId = enterprise,
         accessToken = access.trim(),
         refreshToken = refresh.trim(),
-        domain = domain.ifBlank { "www.codebuddy.cn" },
+        domain = domain.ifBlank { platform.host },
+        platform = platform.key,
         status = if (access.isBlank()) "expired" else "unknown",
     )
 }
@@ -383,6 +420,7 @@ private fun parseAccount(raw: String): Account? {
         refreshToken = refresh,
         expiresAt = expiresAt,
         domain = domain,
+        platform = Platform.guess(domain).key,
         status = if (access.isBlank()) "expired" else "unknown",
     )
 }

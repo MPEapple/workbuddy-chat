@@ -36,6 +36,9 @@ data class GwSettings(
     val autoStart: Boolean = false,
     val defaultModel: String = "auto",
     val allowLan: Boolean = true,
+    val autoCheckin: Boolean = true,
+    val checkinHour: Int = 9,
+    val checkinMinute: Int = 5,
 ) {
     companion object {
         const val DEFAULT_PORT = 8787
@@ -58,6 +61,9 @@ class GwSettingsStore(context: Context) {
         autoStart = kv.decodeBool(KEY_AUTOSTART, false),
         defaultModel = kv.decodeString(KEY_MODEL, "auto") ?: "auto",
         allowLan = kv.decodeBool(KEY_LAN, true),
+        autoCheckin = kv.decodeBool(KEY_CHECKIN, true),
+        checkinHour = kv.decodeInt(KEY_CHECKIN_H, 9),
+        checkinMinute = kv.decodeInt(KEY_CHECKIN_M, 5),
     )
 
     fun current(): GwSettings = _settings.value
@@ -69,6 +75,9 @@ class GwSettingsStore(context: Context) {
         kv.encode(KEY_AUTOSTART, settings.autoStart)
         kv.encode(KEY_MODEL, settings.defaultModel.trim())
         kv.encode(KEY_LAN, settings.allowLan)
+        kv.encode(KEY_CHECKIN, settings.autoCheckin)
+        kv.encode(KEY_CHECKIN_H, settings.checkinHour)
+        kv.encode(KEY_CHECKIN_M, settings.checkinMinute)
         _settings.value = settings.copy(localKey = settings.localKey.trim())
     }
 
@@ -80,5 +89,8 @@ class GwSettingsStore(context: Context) {
         const val KEY_AUTOSTART = "auto_start"
         const val KEY_MODEL = "default_model"
         const val KEY_LAN = "allow_lan"
+        const val KEY_CHECKIN = "auto_checkin"
+        const val KEY_CHECKIN_H = "checkin_hour"
+        const val KEY_CHECKIN_M = "checkin_minute"
     }
 }

@@ -20,6 +20,7 @@ class GwService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
+                Checkin.stop()
                 Gw.stop()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
@@ -28,6 +29,7 @@ class GwService : Service() {
             else -> {
                 startInForeground()
                 Gw.start()
+                Checkin.start()
             }
         }
         return START_STICKY
