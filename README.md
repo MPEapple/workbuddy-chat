@@ -44,17 +44,19 @@ base64 -d keystore/workbuddy-release.jks.b64 > keystore/workbuddy-release.jks
 gradle assembleRelease
 ```
 
-CI（`.github/workflows/build-release.yml`）在每次 push 到 `main` 时用 JDK 21 + Gradle 8.11.1 编译，产物发布到 Releases，tag 为 `build-<run_number>`。
+CI（`.github/workflows/build-release.yml`）在每次 push 到 `main` 时用 JDK 21 + Gradle 8.11.1 编译，覆盖唯一的 `latest` 发布；推 `v*` 标签则建正式版本。
+
+版本号格式固定为 `年.月份.当月第几次发布`，例如 `26.12.1` 表示 2026 年 12 月第 1 次发布。**只有正式版本（tag）才加固**：`latest` 是未加固包，正式版用爱加密加固后跑 `tools/resign-hardened.sh` 重签并覆盖资产。
 
 版本矩阵：AGP 8.7.3 / Gradle 8.11.1 / Kotlin 2.0.21 / JDK 21 / compileSdk 35 / minSdk 26 / Compose BOM 2024.12.01 / MMKV 2.4.3。
 
 ## 与 workbuddy2api 的已知差异
 
-不吹"完全一致"，这三处目前是妥协：
+请求与响应都按 `anthropic_compat.py` / `responses_compat.py` 的口径逐字段翻译，剩下这几处是环境差异：
 
-1. **流式响应头不会重写**。上游用 `DeferredHeaderStreamingResponse` 保证在首包前确定账号，所以 `X-WorkBuddy-Active-Account` 一定准确；Android 端是直接发头，若首个账号失败后中途换号，响应头里仍是第一个账号。
-2. **`/v1/messages` 与 `/v1/responses` 是够用级适配**：文本、工具调用、思考块已通，图片等其余内容块类型未做完整映射。
-3. **`inlineImages` 为空实现**，不会像上游那样把图片转成 data URL 塞进内容块。
+1. **流式响应头不会重写**。上游用 `DeferredHeaderStreamingResponse` 保证首包前确定账号，`X-WorkBuddy-Active-Account` 一定准确；Android 端起流后才换号时，响应头里仍是首个账号。
+2. **`previous_response_id` 不缓存历史**。Responses 客户端做多轮时需要把完整 `input` 带回来；只给 id 不带历史会丢上下文。
+3. **图片走本机中继**：`base64`、`url`、远程 `http(s)` 三种都支持，远程图会下载成 data URI（上限 8MB、必须是 `image/*`），BMP 自动转 PNG。内网地址不做代理，直接交上游。
 
 ## 许可
 
