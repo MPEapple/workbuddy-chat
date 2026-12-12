@@ -23,7 +23,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-data class CheckinResult(val ok: Boolean, val message: String)
+data class CheckinResult(val ok: Boolean, val message: String, val credits: String = "")
 
 /**
  * 账号池每日签到。
@@ -81,6 +81,7 @@ object Checkin {
                     it.copy(
                         lastCheckinAt = System.currentTimeMillis(),
                         checkinNote = result.message,
+                        checkinCredits = result.credits,
                     )
                 }
             }
@@ -107,7 +108,7 @@ object Checkin {
             0 -> CheckinResult(true, buildString {
                 append("已签到")
                 if (!credits.isNullOrBlank()) append("，+$credits 积分")
-            })
+            }, credits.orEmpty())
             9004 -> CheckinResult(false, "签到失败：缺少 x-device-id，请在账号里填设备 ID")
             9074 -> CheckinResult(false, "签到失败：该设备不被此账号接受（9074）")
             9095 -> CheckinResult(false, "本机今日已签（9095）")
@@ -141,7 +142,11 @@ object Checkin {
             ?: result["result"]?.jsonPrimitive?.contentOrNull
             ?: result["code"]?.jsonPrimitive?.contentOrNull ?: ""
         return when {
-            state.contains("CLAIMED", true) -> CheckinResult(true, "已领取" + (amount?.let { "，+$it Credits" } ?: " 100 Credits"))
+            state.contains("CLAIMED", true) -> CheckinResult(
+                true,
+                "已领取" + (amount?.let { "，+$it Credits" } ?: " 100 Credits"),
+                amount ?: "100",
+            )
             state.contains("replay", true) -> CheckinResult(true, "今日已领过（幂等回放）")
             else -> CheckinResult(true, "已发起领取：" + state.take(30))
         }
@@ -166,6 +171,6 @@ object Checkin {
             if (!gained.isNullOrBlank()) append("，+$gained 积分")
             if (message.isNotBlank()) append("，$message")
         }
-        return CheckinResult(true, text)
+        return CheckinResult(true, text, gained.orEmpty())
     }
 }

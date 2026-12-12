@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -43,6 +44,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.workbuddy.gateway.Gw
 import com.workbuddy.gateway.data.Account
 import com.workbuddy.gateway.data.Platform
+import com.workbuddy.gateway.data.ModelCatalog
+import com.workbuddy.gateway.net.Upstream
 import com.workbuddy.gateway.service.Checkin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -65,6 +68,9 @@ fun AccountsScreen() {
     var showAdd by remember { mutableStateOf(false) }
     var showLogin by remember { mutableStateOf(false) }
     var showQoder by remember { mutableStateOf(false) }
+    var filter by remember { mutableStateOf<String?>(null) }
+    val kinds = remember(accounts) { accounts.map { it.plat }.distinct() }
+    val shown = if (filter == null) accounts else accounts.filter { it.plat.key == filter }
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -92,6 +98,29 @@ fun AccountsScreen() {
             }
         }
 
+        if (kinds.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                FilterChip(
+                    selected = filter == null,
+                    onClick = { filter = null },
+                    label = { Text("全部 ${accounts.size}") },
+                )
+                kinds.forEach { kind ->
+                    FilterChip(
+                        selected = filter == kind.key,
+                        onClick = { filter = kind.key },
+                        label = { Text(kind.label + " " + accounts.count { it.plat == kind }) },
+                    )
+                }
+            }
+        }
+
         if (accounts.isEmpty()) {
             Column(Modifier.padding(24.dp)) {
                 Text(
@@ -112,7 +141,7 @@ fun AccountsScreen() {
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(accounts, key = { it.uid }) { account ->
+                items(shown, key = { it.uid }) { account ->
                     AccountCard(
                         account = account,
                         onToggle = { enabled -> Gw.accounts.update(account.uid) { it.copy(enabled = enabled) } },
@@ -171,6 +200,21 @@ private fun AccountCard(
     onCheckin: () -> Unit,
 ) {
     val stamp = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
+    var credit by remember(account.uid) { mutableStateOf<String?>(null) }
+    LaunchedEffect(account.uid, account.accessToken) {
+        credit = if (!account.plat.chat) {
+            "额度：该平台未接入查询"
+        } else withContext(Dispatchers.IO) {
+            runCatching { Upstream.billing(Gw.ensureToken(account)) }
+                .fold(
+                    onSuccess = { b ->
+                        "积分 " + b.remain.toInt() + " / " + b.total.toInt() +
+                            "（已用 " + b.used.toInt() + "）"
+                    },
+                    onFailure = { "积分查询失败" },
+                )
+        }
+    }
     val statusColor = when {
         !account.enabled -> MaterialTheme.colorScheme.outline
         account.status == "ok" -> MaterialTheme.colorScheme.primary
@@ -242,10 +286,16 @@ private fun AccountCard(
 
             Spacer(Modifier.height(6.dp))
             Text(
+                text = credit ?: "积分读取中…",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
                 text = buildString {
                     append(account.plat.label)
                     append(" · ")
                     append(if (account.lastCheckinAt <= 0L) "未签到" else "签到 " + stamp.format(Date(account.lastCheckinAt)))
+                    if (account.checkinCredits.isNotBlank()) append(" +" + account.checkinCredits)
                     if (account.checkinNote.isNotBlank()) append("（" + account.checkinNote + "）")
                 },
                 style = MaterialTheme.typography.bodySmall,

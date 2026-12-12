@@ -60,6 +60,7 @@ private data class TabItem(val title: String, val icon: ImageVector)
 private val TABS = listOf(
     TabItem("总览", Icons.Filled.Home),
     TabItem("账号", Icons.Filled.Person),
+    TabItem("模型", Icons.Filled.Build),
     TabItem("日志", Icons.Filled.List),
     TabItem("设置", Icons.Filled.Settings),
 )
@@ -108,7 +109,8 @@ private fun AppScaffold() {
             when (tab) {
                 0 -> DashboardScreen(onToggleGateway = { start -> toggleGateway(start) })
                 1 -> AccountsScreen()
-                2 -> LogsScreen()
+                2 -> ModelsScreen()
+                3 -> LogsScreen()
                 else -> SettingsScreen()
             }
         }

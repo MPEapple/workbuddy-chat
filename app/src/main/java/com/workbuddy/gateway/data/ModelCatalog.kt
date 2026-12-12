@@ -4,6 +4,12 @@ package com.workbuddy.gateway.data
  * 模型目录与别名，口径对齐 workbuddy2api 的 DEFAULT_MODELS / MODEL_MAP。
  * 列表只上报正式名，别名只用于请求侧兼容。
  */
+/** 免费额度模型 / 积分付费模型 */
+enum class ModelTier(val label: String) {
+    FREE("free"),
+    CREATIVE("creative"),
+}
+
 object ModelCatalog {
 
     val MODELS: List<String> = listOf(
@@ -91,4 +97,24 @@ object ModelCatalog {
 
     /** OpenAI 的最大输出上限：2^53-1 */
     const val MAX_OUTPUT_LIMIT: Long = (1L shl 53) - 1
+
+    /** 不消耗积分的模型：自动路由与各家 flash / 轻量档 */
+    private val FREE_SET: Set<String> = setOf(
+        "auto",
+        "default",
+        "fast-model",
+        "gemini-3.5-flash",
+        "glm-5.3-flash",
+        "glm-5v-turbo",
+        "deepseek-v4-flash",
+        "deepseek-v4.1-flash",
+        "hunyuan-chat",
+    )
+
+    fun tierOf(model: String): ModelTier =
+        if (normalize(model) in FREE_SET) ModelTier.FREE else ModelTier.CREATIVE
+
+    fun freeModels(): List<String> = MODELS.filter { it in FREE_SET }
+
+    fun creativeModels(): List<String> = MODELS.filter { it !in FREE_SET }
 }

@@ -30,6 +30,7 @@ data class Account(
     val machineType: String = "",
     val lastCheckinAt: Long = 0L,
     val checkinNote: String = "",
+    val checkinCredits: String = "",
 ) {
     val intl: Boolean
         get() = domain.contains("workbuddy.ai") || domain.contains("codebuddy.ai")
