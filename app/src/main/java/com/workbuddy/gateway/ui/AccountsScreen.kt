@@ -263,6 +263,8 @@ private fun AddAccountDialog(onDismiss: () -> Unit, onAdd: (Account) -> Unit) {
     var uid by remember { mutableStateOf("") }
     var enterprise by remember { mutableStateOf("") }
     var platform by remember { mutableStateOf(Platform.WB_CN) }
+    var deviceId by remember { mutableStateOf("") }
+    var machineToken by remember { mutableStateOf("") }
     var domain by remember { mutableStateOf("www.codebuddy.cn") }
     var access by remember { mutableStateOf("") }
     var refresh by remember { mutableStateOf("") }
@@ -331,6 +333,26 @@ private fun AddAccountDialog(onDismiss: () -> Unit, onAdd: (Account) -> Unit) {
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (platform == Platform.TRAE) {
+                    OutlinedTextField(
+                        value = deviceId,
+                        onValueChange = { deviceId = it },
+                        label = { Text("x-device-id") },
+                        supportingText = { Text("TRAE 签到必填，缺失会返回 9004") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (platform == Platform.QODER_INTL) {
+                    OutlinedTextField(
+                        value = machineToken,
+                        onValueChange = { machineToken = it },
+                        label = { Text("Cosy-MachineToken") },
+                        supportingText = { Text("Qoder 国际版领奖需要客户端原生机器身份") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 OutlinedTextField(
                     value = domain,
                     onValueChange = { domain = it },
@@ -364,7 +386,8 @@ private fun AddAccountDialog(onDismiss: () -> Unit, onAdd: (Account) -> Unit) {
         confirmButton = {
             TextButton(onClick = {
                 val parsed = if (raw.isNotBlank()) parseAccount(raw) else null
-                val account = parsed ?: buildAccount(name, uid, enterprise, domain, access, refresh, platform)
+                val account = parsed
+                    ?: buildAccount(name, uid, enterprise, domain, access, refresh, platform, deviceId, machineToken)
                 if (account == null) {
                     error = "至少要能解析出 uid 或 accessToken"
                 } else {
@@ -384,6 +407,8 @@ private fun buildAccount(
     access: String,
     refresh: String,
     platform: Platform,
+    deviceId: String,
+    machineToken: String,
 ): Account? {
     if (uid.isBlank() && access.isBlank()) return null
     return Account(
@@ -394,6 +419,8 @@ private fun buildAccount(
         refreshToken = refresh.trim(),
         domain = domain.ifBlank { platform.host },
         platform = platform.key,
+        deviceId = deviceId.trim(),
+        machineToken = machineToken.trim(),
         status = if (access.isBlank()) "expired" else "unknown",
     )
 }
@@ -410,6 +437,8 @@ private fun parseAccount(raw: String): Account? {
     val refresh = str(authNode, "refreshToken") ?: str(root, "refreshToken") ?: ""
     val domain = str(authNode, "domain") ?: str(root, "domain") ?: "www.codebuddy.cn"
     val expiresAt = str(authNode, "expiresAt")?.toLongOrNull() ?: 0L
+    val deviceId = str(authNode, "deviceId") ?: str(root, "deviceId") ?: ""
+    val machineToken = str(authNode, "machineToken") ?: str(root, "machineToken") ?: ""
 
     if (access.isBlank() && refresh.isBlank()) return null
     return Account(
@@ -421,6 +450,8 @@ private fun parseAccount(raw: String): Account? {
         expiresAt = expiresAt,
         domain = domain,
         platform = Platform.guess(domain).key,
+        deviceId = deviceId,
+        machineToken = machineToken,
         status = if (access.isBlank()) "expired" else "unknown",
     )
 }

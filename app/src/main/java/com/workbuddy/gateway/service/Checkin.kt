@@ -3,6 +3,7 @@ package com.workbuddy.gateway.service
 import com.workbuddy.gateway.Gw
 import com.workbuddy.gateway.data.Account
 import com.workbuddy.gateway.data.Platform
+import com.workbuddy.gateway.net.CheckinApi
 import com.workbuddy.gateway.net.Upstream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -12,7 +13,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import java.text.SimpleDateFormat
@@ -86,7 +89,62 @@ object Checkin {
 
     fun runOne(account: Account): CheckinResult = when (account.plat) {
         Platform.WB_CN, Platform.WB_INTL -> workbuddy(account)
-        else -> CheckinResult(false, "${account.plat.label} 暂无公开签到接口，已跳过")
+        Platform.TRAE -> trae(account)
+        Platform.QODER_CN, Platform.QODER_INTL -> qoder(account)
+        Platform.OPENCODE -> CheckinResult(false, "OpenCode 没有每日签到机制，已跳过")
+    }
+
+    // TRAE 国内：先查状态，未签再 claim。9004 缺设备号、9095 本机今日已领、9074 设备不匹配。
+    private fun trae(account: Account): CheckinResult {
+        val status = CheckinApi.traeStatus(account)
+        val checked = status["checked_in"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false
+        if (checked) return CheckinResult(true, "今日已签到")
+        val claim = CheckinApi.traeClaim(account)
+        val code = claim["code"]?.jsonPrimitive?.intOrNull ?: 0
+        val credits = claim["credits"]?.jsonPrimitive?.contentOrNull
+            ?: claim["reward"]?.jsonPrimitive?.contentOrNull
+        return when (code) {
+            0 -> CheckinResult(true, buildString {
+                append("已签到")
+                if (!credits.isNullOrBlank()) append("，+$credits 积分")
+            })
+            9004 -> CheckinResult(false, "签到失败：缺少 x-device-id，请在账号里填设备 ID")
+            9074 -> CheckinResult(false, "签到失败：该设备不被此账号接受（9074）")
+            9095 -> CheckinResult(false, "本机今日已签（9095）")
+            else -> CheckinResult(false, "签到失败：code=$code")
+        }
+    }
+
+    // Qoder：拉活动列表，找可领的 CLAIM_BENEFIT 再 claim（官方幂等，重复领回 replayed）
+    private fun qoder(account: Account): CheckinResult {
+        val list: JsonArray = CheckinApi.qoderCampaigns(account)
+        if (list.isEmpty()) return CheckinResult(false, "没有返回活动列表（国际版需要机器身份，可能因此为空）")
+        var claimable: String? = null
+        var amount: String? = null
+        for (item in list) {
+            val obj = item as? JsonObject ?: continue
+            val type = obj["actionType"]?.jsonPrimitive?.contentOrNull
+                ?: obj["action_type"]?.jsonPrimitive?.contentOrNull ?: ""
+            val canClaim = obj["claimable"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false
+            val done = obj["claimed"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false
+            if (type.contains("CLAIM", ignoreCase = true) && canClaim && !done) {
+                claimable = obj["id"]?.jsonPrimitive?.contentOrNull
+                    ?: obj["campaignId"]?.jsonPrimitive?.contentOrNull
+                amount = obj["credits"]?.jsonPrimitive?.contentOrNull
+                    ?: obj["benefit"]?.jsonPrimitive?.contentOrNull
+                break
+            }
+        }
+        val id = claimable ?: return CheckinResult(true, "今日无可领活动")
+        val result = CheckinApi.qoderClaim(account, id)
+        val state = result["status"]?.jsonPrimitive?.contentOrNull
+            ?: result["result"]?.jsonPrimitive?.contentOrNull
+            ?: result["code"]?.jsonPrimitive?.contentOrNull ?: ""
+        return when {
+            state.contains("CLAIMED", true) -> CheckinResult(true, "已领取" + (amount?.let { "，+$it Credits" } ?: " 100 Credits"))
+            state.contains("replay", true) -> CheckinResult(true, "今日已领过（幂等回放）")
+            else -> CheckinResult(true, "已发起领取：" + state.take(30))
+        }
     }
 
     private fun workbuddy(account: Account): CheckinResult {

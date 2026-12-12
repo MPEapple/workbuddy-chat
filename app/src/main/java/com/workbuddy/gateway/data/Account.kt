@@ -25,6 +25,9 @@ data class Account(
     val requests: Long = 0L,
     val failures: Long = 0L,
     val platform: String = "",
+    val deviceId: String = "",
+    val machineToken: String = "",
+    val machineType: String = "",
     val lastCheckinAt: Long = 0L,
     val checkinNote: String = "",
 ) {
