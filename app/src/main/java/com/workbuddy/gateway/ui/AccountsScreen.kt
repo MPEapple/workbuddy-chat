@@ -16,6 +16,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -59,6 +60,7 @@ fun AccountsScreen() {
     val accounts by Gw.accounts.accounts.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var showAdd by remember { mutableStateOf(false) }
+    var showLogin by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -73,6 +75,11 @@ fun AccountsScreen() {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
+            TextButton(onClick = { showLogin = true }) {
+                Icon(Icons.Filled.Language, contentDescription = null)
+                Spacer(Modifier.width(4.dp))
+                Text("网页登录")
+            }
             TextButton(onClick = { showAdd = true }) {
                 Icon(Icons.Filled.Add, contentDescription = null)
                 Spacer(Modifier.width(4.dp))
@@ -116,6 +123,16 @@ fun AccountsScreen() {
                 }
             }
         }
+    }
+
+    if (showLogin) {
+        LoginWebDialog(
+            onDismiss = { showLogin = false },
+            onAdd = {
+                Gw.accounts.upsert(it)
+                showLogin = false
+            },
+        )
     }
 
     if (showAdd) {
