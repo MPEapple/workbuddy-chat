@@ -1,0 +1,23 @@
+name: sync-del
+
+on:
+  push:
+    paths:
+      - '.github/workflows/sync-del.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  clean:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 清掉残留
+        run: |
+          git rm -f app/src/main/java/com/workbuddy/gateway/Sec.kt || true
+          git rm -f .github/workflows/sync-revert.yml .github/workflows/sync-light.yml .github/workflows/sync-del.yml || true
+          git config user.name w2api-bot
+          git config user.email bot@users.noreply.github.com
+          git commit -m "revert: 清掉加固残留文件" || echo nothing
+          git push origin HEAD:main
