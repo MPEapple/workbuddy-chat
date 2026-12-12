@@ -13,6 +13,7 @@ enum class ModelTier(val label: String) {
 object ModelCatalog {
 
     val MODELS: List<String> = listOf(
+        "free",
         "auto",
         "gpt-6-astra",
         "gpt-5.6-sol",
@@ -112,7 +113,23 @@ object ModelCatalog {
     )
 
     fun tierOf(model: String): ModelTier =
-        if (normalize(model) in FREE_SET) ModelTier.FREE else ModelTier.CREATIVE
+        if (normalize(model) == "auto" || normalize(model) == "free") ModelTier.FREE
+        else if (normalize(model) in FREE_SET) ModelTier.FREE
+        else ModelTier.CREATIVE
+
+    /** 免费档统一叫 free，落到上游的 auto */
+    fun resolve(requested: String?): String {
+        val normalized = normalize(requested)
+        return if (normalized == "free") "auto" else normalized
+    }
+
+    /** 主模型失败后依次尝试的备选模型 */
+    private val FALLBACK_CHAIN = listOf("auto", "fast-model", "gpt-5.6-luna", "glm-5.3", "deepseek-v4-flash")
+
+    fun chain(requested: String?): List<String> {
+        val primary = resolve(requested)
+        return (listOf(primary) + FALLBACK_CHAIN.filter { it != primary }).distinct()
+    }
 
     fun freeModels(): List<String> = MODELS.filter { it in FREE_SET }
 

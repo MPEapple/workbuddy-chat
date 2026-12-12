@@ -737,9 +737,29 @@ object ChatRoute {
     // ---------------- 执行 ----------------
 
     private fun execute(body: JsonObject, stream: Boolean, protocol: Protocol, request: HttpRequest): GwResponse {
-        val model = body.str("model") ?: "auto"
-        val accounts = Gw.candidates(model, request.header("x-workbuddy-account"), request.header("x-workbuddy-strategy"))
-        if (accounts.isEmpty()) {
+        val requested = body.str("model") ?: "free"
+        val modelChain = ModelCatalog.chain(requested)
+        if (modelChain.isEmpty()) return GwResponse.Json(400, "{\"error\":{\"message\":\"没有可用模型\"}}")
+        val primaryModel = modelChain.first()
+        val payloads = modelChain.associateWith { m -> withModel(body, m) }
+        return executeChain(payloads, modelChain, primaryModel, requested, stream, protocol, request)
+    }
+
+    /** 把请求体里的 model 换成实际要发的模型 */
+    private fun withModel(body: JsonObject, model: String): String =
+        JsonObject(body.toMutableMap().apply { put("model", JsonPrimitive(model)) }).toString()
+
+    private fun executeChain(
+        payloads: Map<String, String>,
+        modelChain: List<String>,
+        primaryModel: String,
+        requested: String,
+        stream: Boolean,
+        protocol: Protocol,
+        request: HttpRequest,
+    ): GwResponse {
+        val firstBatch = Gw.candidates(primaryModel, request.header("x-workbuddy-account"), request.header("x-workbuddy-strategy"))
+        if (firstBatch.isEmpty() && modelChain.size == 1) {
             return when (protocol) {
                 Protocol.ANTHROPIC -> anthropicError(503, "overloaded_error", "所有账号都在冷却或已停用")
                 else -> GwResponse.Json(
@@ -753,60 +773,73 @@ object ChatRoute {
                 )
             }
         }
+        val extra = mapOf("X-WorkBuddy-Active-Account" to (firstBatch.firstOrNull()?.uid ?: ""))
 
-        val bodyText = body.toString()
-        val extra = mapOf("X-WorkBuddy-Active-Account" to accounts.first().uid)
-
-        return if (stream) {
-            GwResponse.Stream(
+        if (stream) {
+            return GwResponse.Stream(
                 producer = { writer ->
                     StatsStore.requestStart()
-                    val sink = Sink(writer, protocol, model)
                     var wrote = false
                     var finished = false
                     var lastError: String? = null
+                    var activeModel = primaryModel
+                    var sink: Sink? = null
 
-                    for (account in accounts) {
-                        val failure: String? = try {
-                            val ready = Gw.ensureToken(account)
-                            Upstream.chat(ready, bodyText) { chunk ->
-                                if (chunk == "[DONE]") {
-                                    finished = true
-                                } else {
-                                    val event = parseChunk(chunk)
-                                    if (event.hasPayload) wrote = true
-                                    sink.chunk(chunk, event)
+                    outer@ for (model in modelChain) {
+                        activeModel = model
+                        val current = Sink(writer, protocol, model, bannerFor(requested, model))
+                        sink = current
+                        val bodyText = payloads[model] ?: return@outer
+                        val accounts = Gw.candidates(model, request.header("x-workbuddy-account"), request.header("x-workbuddy-strategy"))
+                        for (account in accounts) {
+                            try {
+                                val ready = Gw.ensureToken(account)
+                                Upstream.chat(ready, bodyText) { chunk ->
+                                    if (chunk == "[DONE]") {
+                                        finished = true
+                                    } else {
+                                        val event = parseChunk(chunk)
+                                        if (event.hasPayload) wrote = true
+                                        current.chunk(chunk, event)
+                                    }
                                 }
-                            }
-                            Gw.markUsed(ready, true)
-                            LogStore.info("${ready.displayName} → $model 完成")
-                            null
-                        } catch (e: Exception) {
-                            val message = e.message ?: "上游异常"
-                            Gw.markUsed(account, false, message)
-                            onFailure(account, model, message)
-                            if (wrote) {
-                                sink.error(message)
-                                finished = true
-                                null
-                            } else {
-                                LogStore.warn("${account.displayName} 失败，换号：${message.take(70)}")
-                                message
+                                Gw.markUsed(ready, true)
+                                LogStore.info(ready.displayName + " → " + model + " 完成")
+                                lastError = null
+                                if (wrote || finished) break@outer
+                            } catch (e: Exception) {
+                                val message = e.message ?: "上游异常"
+                                Gw.markUsed(account, false, message)
+                                onFailure(account, model, message)
+                                if (wrote) {
+                                    current.error(message)
+                                    finished = true
+                                    break@outer
+                                }
+                                lastError = message
+                                LogStore.warn(account.displayName + " 失败，换号或换模型：" + message.take(70))
                             }
                         }
-                        lastError = failure
-                        if (wrote || finished) break
+                        if (wrote || finished) break@outer
                     }
 
-                    if (!wrote) sink.error(lastError ?: "没有可用账号")
-                    sink.end()
+                    val finalSink = sink
+                    if (!wrote) {
+                        if (finalSink != null) finalSink.error(lastError ?: "没有可用账号或模型") else writer.write("")
+                    }
+                    finalSink?.end()
                     StatsStore.requestEnd(wrote)
+                    LogStore.info("实际模型：" + activeModel)
                 },
                 extra = extra,
             )
-        } else {
-            StatsStore.requestStart()
-            var lastError: String? = null
+        }
+
+        StatsStore.requestStart()
+        var lastError: String? = null
+        for (model in modelChain) {
+            val bodyText = payloads[model] ?: continue
+            val accounts = Gw.candidates(model, request.header("x-workbuddy-account"), request.header("x-workbuddy-strategy"))
             for (account in accounts) {
                 try {
                     val ready = Gw.ensureToken(account)
@@ -816,6 +849,7 @@ object ChatRoute {
                     }
                     Gw.markUsed(ready, true)
                     StatsStore.requestEnd(true)
+                    acc.text.insert(0, bannerFor(requested, model))
                     val payload = when (protocol) {
                         Protocol.ANTHROPIC -> anthropicMessage(model, acc)
                         Protocol.RESPONSES -> responsesObject(model, acc)
@@ -829,22 +863,26 @@ object ChatRoute {
                     lastError = message
                 }
             }
-            StatsStore.requestEnd(false)
-            when (protocol) {
-                Protocol.ANTHROPIC -> anthropicError(502, "api_error", lastError ?: "没有可用账号")
-                else -> GwResponse.Json(
-                    502,
-                    buildJsonObject {
-                        putJsonObject("error") {
-                            put("message", lastError ?: "没有可用账号")
-                            put("type", "upstream_error")
-                        }
-                    }.toString(),
-                    extra,
-                )
-            }
+        }
+        StatsStore.requestEnd(false)
+        return when (protocol) {
+            Protocol.ANTHROPIC -> anthropicError(502, "api_error", lastError ?: "没有可用账号")
+            else -> GwResponse.Json(
+                502,
+                buildJsonObject {
+                    putJsonObject("error") {
+                        put("message", lastError ?: "没有可用账号")
+                        put("type", "upstream_error")
+                    }
+                }.toString(),
+                extra,
+            )
         }
     }
+
+    /** 首段固定标注模型 */
+    private fun bannerFor(requested: String, used: String): String =
+        "（模型：" + requested + " → " + used + "）\n\n"
 
     private fun onFailure(account: Account, model: String, message: String) {
         val code = Upstream.codeOf(message)
@@ -939,7 +977,43 @@ object ChatRoute {
         private val writer: ChunkWriter,
         private val protocol: Protocol,
         private val model: String,
+        private val banner: String = "",
     ) {
+        private var bannerPending: String = banner
+
+        private fun emitBanner() {
+            val text = bannerPending
+            if (text.isBlank()) return
+            bannerPending = ""
+            when (protocol) {
+                Protocol.OPENAI -> writer.event(
+                    buildJsonObject {
+                        put("id", chatId)
+                        put("object", "chat.completion.chunk")
+                        put("created", System.currentTimeMillis() / 1000)
+                        put("model", model)
+                        putJsonArray("choices") {
+                            addJsonObject {
+                                put("index", 0)
+                                putJsonObject("delta") {
+                                    put("role", "assistant")
+                                    put("content", text)
+                                }
+                                put("finish_reason", JsonNull)
+                            }
+                        }
+                    }.toString()
+                )
+                Protocol.ANTHROPIC -> {
+                    if (openKind != "text") {
+                        closeBlock()
+                        startBlock("text")
+                    }
+                    writerAnthropicDelta("text_delta", "text", text)
+                }
+                Protocol.RESPONSES -> Unit
+            }
+        }
         private val messageId = "msg_" + UUID.randomUUID().toString().replace("-", "").take(20)
         private val responseId = "resp_" + UUID.randomUUID().toString().replace("-", "").take(20)
         private val chatId = "chatcmpl-" + UUID.randomUUID().toString().replace("-", "").take(20)
@@ -1015,6 +1089,7 @@ object ChatRoute {
 
         fun chunk(raw: String, event: ChunkEvent) {
             ensureStart()
+            emitBanner()
             event.promptTokens?.let { promptTokens = it }
             event.completionTokens?.let { outputTokens = it }
             event.finish?.let { finish ->
