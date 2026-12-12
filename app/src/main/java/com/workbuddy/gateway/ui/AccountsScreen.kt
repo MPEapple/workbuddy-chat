@@ -246,10 +246,15 @@ private fun AddAccountDialog(onDismiss: () -> Unit, onAdd: (Account) -> Unit) {
                 OutlinedTextField(
                     value = raw,
                     onValueChange = { raw = it },
-                    label = { Text("粘贴 accounts.json 记录（可选）") },
-                    placeholder = { Text("{\"account\":{...},\"auth\":{...}}") },
-                    minLines = 2,
+                    label = { Text("粘贴 accounts.json 中的一条记录") },
+                    placeholder = { Text("{\"account\":{\"uid\":\"...\"},\"auth\":{\"accessToken\":\"...\"}}") },
+                    minLines = 3,
                     modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    text = "贴了这个就不用再逐项填，uid 和 token 会自动解析。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 OutlinedTextField(
                     value = name,
@@ -262,13 +267,15 @@ private fun AddAccountDialog(onDismiss: () -> Unit, onAdd: (Account) -> Unit) {
                     value = uid,
                     onValueChange = { uid = it },
                     label = { Text("uid") },
+                    supportingText = { Text("accounts.json 里 account.uid，登录后的账号标识") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = enterprise,
                     onValueChange = { enterprise = it },
-                    label = { Text("enterpriseId（国内号必填）") },
+                    label = { Text("enterpriseId") },
+                    supportingText = { Text("account.enterpriseId，国内 codebuddy 账号才有") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -276,6 +283,7 @@ private fun AddAccountDialog(onDismiss: () -> Unit, onAdd: (Account) -> Unit) {
                     value = domain,
                     onValueChange = { domain = it },
                     label = { Text("domain") },
+                    supportingText = { Text("国内 www.codebuddy.cn，国际 www.workbuddy.ai") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -283,6 +291,7 @@ private fun AddAccountDialog(onDismiss: () -> Unit, onAdd: (Account) -> Unit) {
                     value = access,
                     onValueChange = { access = it },
                     label = { Text("accessToken") },
+                    supportingText = { Text("auth.accessToken，过期可用 refreshToken 换新") },
                     minLines = 1,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                     modifier = Modifier.fillMaxWidth(),
@@ -291,6 +300,7 @@ private fun AddAccountDialog(onDismiss: () -> Unit, onAdd: (Account) -> Unit) {
                     value = refresh,
                     onValueChange = { refresh = it },
                     label = { Text("refreshToken") },
+                    supportingText = { Text("auth.refreshToken，建议一起填") },
                     minLines = 1,
                     modifier = Modifier.fillMaxWidth(),
                 )

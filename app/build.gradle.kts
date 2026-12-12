@@ -14,6 +14,12 @@ val keystoreProps = Properties().apply {
 }
 val hasSigning = keystoreProps.getProperty("storeFile") != null
 
+// 版本号规则：年.月.当月第几次发布，例如 26.12.1
+val appVersion: String = (project.findProperty("appVersion") as String?) ?: "26.12.1"
+val appVersionCode: Int = appVersion.split(".").let { parts ->
+    (parts[0] + parts[1] + parts.getOrElse(2) { "0" }.padStart(2, '0')).toInt()
+}
+
 android {
     namespace = "com.workbuddy.gateway"
     compileSdk = 35
@@ -23,8 +29,8 @@ android {
         applicationId = "com.workbuddy.gateway"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = appVersionCode
+        versionName = appVersion
         vectorDrawables { useSupportLibrary = true }
     }
 
