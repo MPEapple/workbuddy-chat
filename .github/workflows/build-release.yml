@@ -40,12 +40,12 @@ jobs:
         run: |
           mkdir -p out
           cp app/build/outputs/apk/release/app-release.apk \
-             "out/workbuddy-chat-${GITHUB_RUN_NUMBER}.apk"
+             "out/workbuddy-gateway-${GITHUB_RUN_NUMBER}.apk"
 
       - name: 上传 artifact
         uses: actions/upload-artifact@v4
         with:
-          name: workbuddy-chat-release
+          name: workbuddy-gateway-release
           path: out/*.apk
           if-no-files-found: error
 
