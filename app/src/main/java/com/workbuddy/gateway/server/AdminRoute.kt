@@ -23,7 +23,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** 管理类只读接口 + 签到。口径对齐 workbuddy2api 的 /api/*。 */
+/** 管理类只读接口 + 签到。口径对齐 workbuddy2api 的 api 系列。 */
 object AdminRoute {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }

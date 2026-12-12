@@ -168,6 +168,7 @@ object ChatRoute {
                             messages.add(buildJsonObject { put("role", role); put("content", text) })
                         }
                     }
+                    else -> Unit
                 }
             }
             else -> Unit
