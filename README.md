@@ -2,7 +2,7 @@
 
 把一台 Android 手机变成只对接 **workbuddy2api** 的 AI 网关：账号池里加号，局域网里的任何客户端用 OpenAI / Anthropic / Responses 三种协议都能直接用。
 
-界面用 Jetpack Compose 手写，故意做成"设备控制台"的样子：等宽数字、细线分隔、没有渐变、没有圆角气泡、没有欢迎语。
+界面是标准的 Material 3 控制台：跟随系统深浅色与动态取色，四个页面（总览 / 账号 / 日志 / 设置），没有聊天窗口。
 
 后端完全对齐 [workbuddy2api](https://github.com/3304711297/workbuddy2api)（commit `98debf8`，`converter.py` 7811 行）的对外契约，**不依赖 workbuddy-manager 面板**。
 

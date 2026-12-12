@@ -1,7 +1,5 @@
 package com.workbuddy.gateway.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,9 +9,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,7 +42,7 @@ fun SettingsScreen() {
     var mode by remember { mutableStateOf(saved.routeMode) }
     var model by remember { mutableStateOf(saved.defaultModel) }
     var autoStart by remember { mutableStateOf(saved.autoStart) }
-    var savedTip by remember { mutableStateOf("") }
+    var tip by remember { mutableStateOf("") }
 
     Column(
         modifier = Modifier
@@ -48,94 +51,32 @@ fun SettingsScreen() {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("设置", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground)
-
-        Panel {
-            SectionLabel("监听")
-            Field("端口", port, "8787", KeyboardType.Number) { port = it.filter { ch -> ch.isDigit() } }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "改端口要重启网关才生效。",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+        SectionCard("服务") {
+            OutlinedTextField(
+                value = port,
+                onValueChange = { port = it.filter { ch -> ch.isDigit() }.take(5) },
+                label = { Text("监听端口") },
+                supportingText = { Text("修改后需重启网关生效") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth(),
             )
-        }
-
-        Panel {
-            SectionLabel("本地密钥")
-            Field("API Key", key, "留空则网关对局域网开放", KeyboardType.Text) { key = it }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "客户端用 Authorization: Bearer <密钥> 或 X-Api-Key。",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(
+                value = key,
+                onValueChange = { key = it },
+                label = { Text("API Key") },
+                supportingText = { Text("留空则局域网内无需鉴权") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
             )
-        }
-
-        Panel {
-            SectionLabel("路由策略")
-            RouteMode.entries.forEach { item ->
-                val picked = item == mode
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 3.dp)
-                        .background(
-                            if (picked) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.surface,
-                            RoundedCornerShape(2.dp),
-                        )
-                        .clickable { mode = item }
-                        .padding(horizontal = 10.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = item.label,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (picked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = item.name.lowercase(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-
-        Panel {
-            SectionLabel("默认模型")
-            Field("model", model, "auto", KeyboardType.Text) { model = it }
-            Spacer(Modifier.height(8.dp))
-            Row {
-                listOf("auto", "fast-model", "gpt-5.6-sol", "deepseek-v4-pro").forEach { preset ->
-                    Text(
-                        text = preset,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (model == preset) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .padding(end = 8.dp)
-                            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(2.dp))
-                            .clickable { model = preset }
-                            .padding(horizontal = 8.dp, vertical = 5.dp),
-                    )
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "目录里共 ${ModelCatalog.officialModels().size} 个正式模型，别名会自动映射。",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        Panel {
+            Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("开机自启网关", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+                    Text("开机自动启动", style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        text = "打开 App 时自动拉起前台服务",
-                        style = MaterialTheme.typography.labelSmall,
+                        text = "打开 App 时启动前台服务",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -143,26 +84,79 @@ fun SettingsScreen() {
             }
         }
 
-        SolidButton("保存设置") {
-            val parsedPort = port.toIntOrNull()?.takeIf { it in 1024..65535 } ?: GwSettings.DEFAULT_PORT
-            Gw.settings.save(
-                saved.copy(
-                    port = parsedPort,
-                    localKey = key,
-                    routeMode = mode,
-                    defaultModel = model.ifBlank { "auto" },
-                    autoStart = autoStart,
-                )
-            )
-            savedTip = "已保存"
+        SectionCard("路由策略") {
+            RouteMode.entries.toList().forEach { item ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.RadioButton(
+                        selected = mode == item,
+                        onClick = { mode = item },
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(item.label, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            text = item.name.lowercase(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
         }
-        if (savedTip.isNotBlank()) {
-            Text(savedTip, style = MaterialTheme.typography.labelSmall, color = Ink.Moss)
+
+        SectionCard("默认模型") {
+            OutlinedTextField(
+                value = model,
+                onValueChange = { model = it },
+                label = { Text("model") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("auto", "fast-model", "gpt-5.6-sol").forEach { preset ->
+                    androidx.compose.material3.AssistChip(
+                        onClick = { model = preset },
+                        label = { Text(preset) },
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "目录含 ${ModelCatalog.officialModels().size} 个正式模型，别名自动映射。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        Button(
+            onClick = {
+                val parsed = port.toIntOrNull()?.takeIf { it in 1024..65535 } ?: GwSettings.DEFAULT_PORT
+                Gw.settings.save(
+                    saved.copy(
+                        port = parsed,
+                        localKey = key,
+                        routeMode = mode,
+                        defaultModel = model.ifBlank { "auto" },
+                        autoStart = autoStart,
+                    )
+                )
+                tip = "已保存；端口变更需重启网关"
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("保存") }
+
+        if (tip.isNotBlank()) {
+            Text(tip, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
         }
 
         Text(
-            text = "签名证书与 keystore.properties 随仓库公开，仅用于产出可安装的包。",
-            style = MaterialTheme.typography.labelSmall,
+            text = "签名证书与口令随仓库公开，仅用于产出可安装的包。",
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

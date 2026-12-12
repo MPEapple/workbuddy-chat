@@ -1,9 +1,6 @@
 package com.workbuddy.gateway.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,10 +12,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,12 +35,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.workbuddy.gateway.Gw
 import com.workbuddy.gateway.data.Account
-import com.workbuddy.gateway.data.ModelCatalog
-import com.workbuddy.gateway.net.Upstream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -48,7 +52,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+private val accountJson = Json { ignoreUnknownKeys = true; isLenient = true }
 
 @Composable
 fun AccountsScreen() {
@@ -60,33 +64,44 @@ fun AccountsScreen() {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 10.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f)) {
-                Text("账号池", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground)
-                Text(
-                    text = "${accounts.count { it.enabled }} 启用 / ${accounts.size} 总数",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Text(
+                text = "共 ${accounts.size} 个，启用 ${accounts.count { it.enabled }} 个",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = { showAdd = true }) {
+                Icon(Icons.Filled.Add, contentDescription = null)
+                Spacer(Modifier.width(4.dp))
+                Text("添加账号")
             }
-            GhostButton("添加") { showAdd = true }
         }
-        ThinDivider()
 
         if (accounts.isEmpty()) {
-            Column(Modifier.padding(16.dp)) {
+            Column(Modifier.padding(24.dp)) {
                 Text(
-                    text = "还没有账号。点右上角「添加」，把 accounts.json 里的那一条粘进来。",
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = "账号池为空",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "添加账号后网关才能转发请求。可以直接粘贴 accounts.json 里的一条记录。",
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         } else {
-            LazyColumn(Modifier.fillMaxSize()) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 items(accounts, key = { it.uid }) { account ->
-                    AccountRow(
+                    AccountCard(
                         account = account,
                         onToggle = { enabled -> Gw.accounts.update(account.uid) { it.copy(enabled = enabled) } },
                         onDelete = { Gw.accounts.remove(account.uid) },
@@ -98,7 +113,6 @@ fun AccountsScreen() {
                             }
                         },
                     )
-                    ThinDivider(alpha = 0.5f)
                 }
             }
         }
@@ -107,8 +121,8 @@ fun AccountsScreen() {
     if (showAdd) {
         AddAccountDialog(
             onDismiss = { showAdd = false },
-            onAdd = { saved ->
-                Gw.accounts.upsert(saved)
+            onAdd = {
+                Gw.accounts.upsert(it)
                 showAdd = false
             },
         )
@@ -116,80 +130,97 @@ fun AccountsScreen() {
 }
 
 @Composable
-private fun AccountRow(
+private fun AccountCard(
     account: Account,
     onToggle: (Boolean) -> Unit,
     onDelete: () -> Unit,
     onRefresh: () -> Unit,
 ) {
     val stamp = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
-    val statusColor = when (account.status) {
-        "ok" -> Ink.Moss
-        "expired" -> Ink.Ochre
-        "error" -> Ink.Vermilion
-        else -> Ink.Muted
+    val statusColor = when {
+        !account.enabled -> MaterialTheme.colorScheme.outline
+        account.status == "ok" -> MaterialTheme.colorScheme.primary
+        account.status == "expired" -> MaterialTheme.colorScheme.error
+        account.status == "error" -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.outline
     }
 
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .padding(end = 10.dp)
-                    .height(30.dp)
-                    .background(statusColor, RoundedCornerShape(1.dp))
-                    .width2()
-            )
-            Column(Modifier.weight(1f)) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StatusDot(statusColor)
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = account.displayName,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "${account.uid} · ${account.domain}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+                Switch(checked = account.enabled, onCheckedChange = onToggle)
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(
-                    text = account.displayName,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
+                    text = "状态 ${account.status}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = statusColor,
                 )
                 Text(
-                    text = "${account.uid.take(12)}… · ${account.domain}",
-                    style = MaterialTheme.typography.labelSmall,
+                    text = "请求 ${account.requests}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "失败 ${account.failures}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (account.failures > 0) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            if (account.expiresAt > 0) {
+                Text(
+                    text = "token 到期 ${stamp.format(Date(account.expiresAt))}",
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Switch(checked = account.enabled, onCheckedChange = onToggle)
-        }
+            if (account.lastError.isNotBlank()) {
+                Text(
+                    text = account.lastError,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    maxLines = 2,
+                )
+            }
 
-        Spacer(Modifier.height(6.dp))
-        Row {
-            Text(
-                text = account.status.uppercase(),
-                style = MaterialTheme.typography.labelSmall,
-                color = statusColor,
-            )
-            Text(
-                text = "  ·  ${account.requests} 次 / 失败 ${account.failures}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (account.expiresAt > 0) {
-            Text(
-                text = "token 到期 ${stamp.format(Date(account.expiresAt))}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (account.lastError.isNotBlank()) {
-            Text(
-                text = account.lastError,
-                style = MaterialTheme.typography.labelSmall,
-                color = Ink.Vermilion,
-            )
-        }
-        Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GhostButton("刷新 token", onClick = onRefresh)
-            GhostButton("删除", onClick = onDelete)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onRefresh) {
+                    Icon(Icons.Filled.Refresh, contentDescription = "刷新 token")
+                }
+                TextButton(onClick = onDelete) {
+                    Text("移除", color = MaterialTheme.colorScheme.error)
+                }
+            }
         }
     }
 }
-
-private fun Modifier.width2(): Modifier = this.then(Modifier.width(2.dp))
 
 @Composable
 private fun AddAccountDialog(onDismiss: () -> Unit, onAdd: (Account) -> Unit) {
@@ -204,28 +235,67 @@ private fun AddAccountDialog(onDismiss: () -> Unit, onAdd: (Account) -> Unit) {
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        title = { Text("添加账号", style = MaterialTheme.typography.titleMedium) },
+        title = { Text("添加账号") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                SectionLabel("粘贴 accounts.json 片段（可选）")
-                Field(
-                    label = "JSON",
+            Column(
+                Modifier
+                    .verticalScroll(rememberScrollState())
+                    .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
                     value = raw,
-                    hint = "{\"account\":{...},\"auth\":{...}} 或单行 token",
-                    onChange = { raw = it },
+                    onValueChange = { raw = it },
+                    label = { Text("粘贴 accounts.json 记录（可选）") },
+                    placeholder = { Text("{\"account\":{...},\"auth\":{...}}") },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth(),
                 )
-                Spacer(Modifier.height(8.dp))
-                SectionLabel("或者逐项填写")
-                Field("备注名", name, "例如 主号") { name = it }
-                Field("uid", uid, "账号 uid") { uid = it }
-                Field("enterpriseId", enterprise, "国内号必填") { enterprise = it }
-                Field("domain", domain, "www.codebuddy.cn / www.workbuddy.ai") { domain = it }
-                Field("accessToken", access, "accessToken") { access = it }
-                Field("refreshToken", refresh, "refreshToken") { refresh = it }
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("备注名") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = uid,
+                    onValueChange = { uid = it },
+                    label = { Text("uid") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = enterprise,
+                    onValueChange = { enterprise = it },
+                    label = { Text("enterpriseId（国内号必填）") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = domain,
+                    onValueChange = { domain = it },
+                    label = { Text("domain") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = access,
+                    onValueChange = { access = it },
+                    label = { Text("accessToken") },
+                    minLines = 1,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = refresh,
+                    onValueChange = { refresh = it },
+                    label = { Text("refreshToken") },
+                    minLines = 1,
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 if (error.isNotBlank()) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(error, style = MaterialTheme.typography.labelSmall, color = Ink.Vermilion)
+                    Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
             }
         },
@@ -234,7 +304,7 @@ private fun AddAccountDialog(onDismiss: () -> Unit, onAdd: (Account) -> Unit) {
                 val parsed = if (raw.isNotBlank()) parseAccount(raw) else null
                 val account = parsed ?: buildAccount(name, uid, enterprise, domain, access, refresh)
                 if (account == null) {
-                    error = "至少要有 uid 或能解析出账号"
+                    error = "至少要能解析出 uid 或 accessToken"
                 } else {
                     onAdd(account)
                 }
@@ -264,9 +334,8 @@ private fun buildAccount(
     )
 }
 
-/** 兼容两种形状：{account:{},auth:{}} 和扁平字段 */
 private fun parseAccount(raw: String): Account? {
-    val root = runCatching { json.parseToJsonElement(raw.trim()).jsonObject }.getOrNull() ?: return null
+    val root = runCatching { accountJson.parseToJsonElement(raw.trim()).jsonObject }.getOrNull() ?: return null
     val accountNode = (root["account"] as? JsonObject) ?: root
     val authNode = (root["auth"] as? JsonObject) ?: root
 
@@ -293,6 +362,3 @@ private fun parseAccount(raw: String): Account? {
 
 private fun str(node: JsonObject, key: String): String? =
     (node[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-
-@Suppress("unused")
-private fun modelHint(): String = ModelCatalog.MODELS.first()
