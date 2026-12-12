@@ -103,15 +103,12 @@ XcW+ML9FoCI6AOvOzwIDAQAB
 
     private fun userBlob(account: Account): Pair<String, String> {
         val key = UUID.randomUUID().toString().replace("-", "").take(16).toByteArray(Charsets.UTF_8)
-        val uid = account.uid
-        val name = JsonPrimitive(account.nickname ?: "")
-        val access = JsonPrimitive(account.accessToken)
         val raw = buildJsonObject {
-            put("uid", uid)
+            put("uid", account.uid)
             put("aid", "")
-            put("name", name)
+            put("name", account.name)
             put("email", "")
-            put("security_oauth_token", access)
+            put("security_oauth_token", account.accessToken)
         }.toString()
         val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
         cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), SecretKeySpec(key, "AES"))

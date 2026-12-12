@@ -11,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Person
@@ -36,6 +37,7 @@ import com.workbuddy.gateway.service.GwService
 import com.workbuddy.gateway.ui.AccountsScreen
 import com.workbuddy.gateway.ui.DashboardScreen
 import com.workbuddy.gateway.ui.LogsScreen
+import com.workbuddy.gateway.ui.ModelsScreen
 import com.workbuddy.gateway.ui.SettingsScreen
 import com.workbuddy.gateway.ui.WorkBuddyTheme
 

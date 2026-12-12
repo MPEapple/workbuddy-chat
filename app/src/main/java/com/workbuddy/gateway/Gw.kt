@@ -6,6 +6,7 @@ import com.workbuddy.gateway.data.AccountStore
 import com.workbuddy.gateway.data.GwSettings
 import com.workbuddy.gateway.data.GwSettingsStore
 import com.workbuddy.gateway.data.LogStore
+import com.workbuddy.gateway.data.ModelCatalog
 import com.workbuddy.gateway.data.RateState
 import com.workbuddy.gateway.data.RouteMode
 import com.workbuddy.gateway.data.StatsStore
