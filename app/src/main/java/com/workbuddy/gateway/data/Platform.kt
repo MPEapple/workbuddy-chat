@@ -17,7 +17,7 @@ enum class Platform(
     WB_INTL("wb_intl", "WorkBuddy 国际", "www.workbuddy.ai", "https://www.workbuddy.ai", true, true, true),
     QODER_CN("qoder_cn", "Qoder 国内", "qoder.cn", "https://gateway.qoder.com.cn", true, true, false),
     QODER_INTL("qoder_intl", "Qoder 国际", "qoder.com", "https://qoder.com", false, true, false),
-    TRAE("trae", "TRAE 国内", "trae.cn", "https://api.trae.cn", false, true, true),
+    TRAE("trae", "TRAE 国内", "trae.cn", "https://api.trae.cn", true, true, true),
     OPENCODE("opencode", "OpenCode", "opencode.ai", "https://opencode.ai", false, false, false),
     CODEEARTS("codearts", "华为云码道", "developer.huaweicloud.com", "https://officeace.cn-southwest-2.huaweicloud-agentarts.com", false, true, true),
     ASTUDIO("astudio", "讯飞 AStudio", "astudio.xfyun.cn", "https://astudio.xfyun.cn", false, true, true),

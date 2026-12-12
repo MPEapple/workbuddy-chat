@@ -14,6 +14,7 @@ import com.workbuddy.gateway.data.StatsStore
 import com.workbuddy.gateway.data.Platform
 import com.workbuddy.gateway.net.OpenAiCompat
 import com.workbuddy.gateway.net.QoderChat
+import com.workbuddy.gateway.net.TraeChat
 import com.workbuddy.gateway.net.Upstream
 import com.workbuddy.gateway.net.UpstreamException
 import kotlinx.serialization.json.Json
@@ -906,6 +907,10 @@ object ChatRoute {
             val key = (obj.str("model") ?: "qoder/performance").removePrefix("qoder/")
             val maxTokens = (obj["max_tokens"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 32000
             QoderChat.chat(account, key, sys.ifEmpty { "You are a helpful assistant." }, rest, true, onChunk)
+            return
+        }
+        if (account.plat == Platform.TRAE) {
+            TraeChat.chat(account, bodyText, onChunk)
             return
         }
         if (account.plat == Platform.WB_CN || account.plat == Platform.WB_INTL) {

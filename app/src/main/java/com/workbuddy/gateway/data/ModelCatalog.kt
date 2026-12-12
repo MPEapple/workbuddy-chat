@@ -134,6 +134,7 @@ object ModelCatalog {
     fun supports(platform: Platform, model: String): Boolean = when (platform) {
         Platform.WB_CN, Platform.WB_INTL -> !model.startsWith("qoder/") && !model.contains("/")
         Platform.QODER_CN -> model.startsWith("qoder/")
+        Platform.TRAE -> model.startsWith("trae/")
         else -> model.startsWith(platform.key + "/") && PLATFORM_MODELS[platform]?.contains(model) == true
     }
 
@@ -143,6 +144,7 @@ object ModelCatalog {
 
     /** 各平台自己的模型，名字统一是 "<平台key>/<上游模型名>" */
     val PLATFORM_MODELS: Map<Platform, List<String>> = mapOf(
+        Platform.TRAE to listOf("trae/auto", "trae/claude-sonnet", "trae/gpt-5", "trae/doubao-seed"),
         Platform.ZHIPU to listOf("zhipu/glm-4.6", "zhipu/glm-4.6-flash", "zhipu/glm-4.5-air"),
         Platform.KIMI to listOf("kimi/kimi-k2-turbo-preview", "kimi/kimi-k2-thinking"),
         Platform.MINIMAX to listOf("minimax/MiniMax-M2", "minimax/MiniMax-Text-01"),
@@ -155,6 +157,7 @@ object ModelCatalog {
     /** 这些条目不花积分，对外按 free 档展示 */
     val FREE_PLATFORM_MODELS: Set<String> = setOf(
         "zhipu/glm-4.6-flash", "zhipu/glm-4.5-air",
+        "trae/auto", "trae/doubao-seed",
         "ark/doubao-seed-1-6-flash", "stepfun/step-2-mini",
         "hunyuan/hunyuan-lite", "bailian/qwen-flash",
     )
