@@ -2,12 +2,14 @@ package com.workbuddy.gateway
 
 import android.app.Application
 import android.content.Intent
+import com.tencent.mmkv.MMKV
 import com.workbuddy.gateway.service.GwService
 
 class GwApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        MMKV.initialize(this)
         Gw.init(this)
         if (Gw.settings.current().autoStart) {
             runCatching {
