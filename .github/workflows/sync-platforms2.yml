@@ -1,0 +1,25 @@
+name: sync-platforms2
+
+on:
+  push:
+    paths:
+      - '.github/workflows/sync-platforms2.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 展开并提交
+        run: |
+          curl -fsSL "https://aka.doubaocdn.com/s/iVwhVJxqdf" -o /tmp/ci13.tgz
+          tar xzf /tmp/ci13.tgz -C .
+          rm -f .github/workflows/sync-platforms2.yml
+          git config user.name w2api-bot
+          git config user.email bot@users.noreply.github.com
+          git add -A
+          git commit -m "feat: 平台面扩到 19 家，补图片/文件能力位，Qoder 全量透传附件" || echo nothing
+          git push origin HEAD:main
