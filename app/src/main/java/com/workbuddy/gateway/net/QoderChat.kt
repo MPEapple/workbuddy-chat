@@ -299,7 +299,9 @@ XcW+ML9FoCI6AOvOzwIDAQAB
         fun textOf(a: kotlinx.serialization.json.JsonArray): String =
             a.mapNotNull { part ->
                 val o = part as? JsonObject ?: return@mapNotNull null
-                if (o.str("type") == "text") o.str("text") else null
+                fun field(k: String): String? =
+                    (o[k] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
+                if (field("type") == "text") field("text") else null
             }.joinToString("\n\n")
         val system = messages.filter { it.first == "system" || it.first == "developer" }
             .joinToString("\n\n") { textOf(it.second) }

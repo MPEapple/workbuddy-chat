@@ -93,6 +93,7 @@ object Checkin {
         Platform.TRAE -> trae(account)
         Platform.QODER_CN, Platform.QODER_INTL -> qoder(account)
         Platform.OPENCODE -> CheckinResult(false, "OpenCode 没有每日签到机制，已跳过")
+        else -> CheckinResult(false, "该平台没有签到接口，已跳过")
     }
 
     // TRAE 国内：先查状态，未签再 claim。9004 缺设备号、9095 本机今日已领、9074 设备不匹配。

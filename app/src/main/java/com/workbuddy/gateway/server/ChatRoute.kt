@@ -1040,14 +1040,14 @@ object ChatRoute {
                         put("created", System.currentTimeMillis() / 1000)
                         put("model", model)
                         putJsonArray("choices") {
-                            addJsonObject {
+                            add(buildJsonObject {
                                 put("index", 0)
                                 putJsonObject("delta") {
                                     put("role", "assistant")
                                     put("content", text)
                                 }
                                 put("finish_reason", JsonNull)
-                            }
+                            })
                         }
                     }.toString()
                 )
